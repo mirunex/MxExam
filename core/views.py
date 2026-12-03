@@ -4,7 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
 from pypdf import PdfReader
-from core.forms import (GroupForm, AdminGroupForm, ExamForm, InstitutionForm, PDFUploadForm, TeacherForm, StudentForm)
+from core.forms import (GroupForm, AdminGroupForm, ExamForm, InstitutionForm, PDFUploadForm, TeacherForm, AdminStudentEditForm, StudentForm)
 from core.models import Group, ExamSession, Answer
 from core.models.exam import Exam
 from core.models.question import Question
@@ -178,6 +178,7 @@ def admin_groups_view(request):
             group = form.save(commit=False)
             group.institution = institution
             group.save()
+            form.save_m2m()
 
             messages.success(
                 request,
@@ -189,7 +190,7 @@ def admin_groups_view(request):
 
     groups = Group.objects.filter(
         institution=institution,
-    ).select_related('teacher').order_by('name')
+    ).prefetch_related('teachers').order_by('name')
 
     return render(request, 'admin_groups.html', {
         'group_form': form,
@@ -527,8 +528,8 @@ def teacher_groups(request):
         groups = Group.objects.none()
     else:
         groups = (
-            Group.objects.filter(institution=institution, teacher=request.user)
-            .select_related('teacher')
+            Group.objects.filter(institution=institution, teachers=request.user)
+            .prefetch_related('teachers')
             .prefetch_related('students')
             .order_by('name')
         )
@@ -545,7 +546,7 @@ def teacher_group_detail(request, group_id):
         Group.objects.prefetch_related('students'),
         id=group_id,
         institution=request.user.institution,
-        teacher=request.user,
+        teachers=request.user,
     )
 
     if request.method == 'POST':
@@ -948,7 +949,7 @@ def admin_users_view(request):
     )
     groups = (
         Group.objects.filter(institution=institution)
-        .select_related('teacher')
+        .prefetch_related('teachers')
         .annotate(student_count=Count('students'))
         .order_by('name')
     )
@@ -964,34 +965,248 @@ def admin_users_view(request):
 
 
 @login_required
+@require_POST
+def admin_assign_teacher_groups_view(request, teacher_id):
+    if not request.user.is_admin() or request.user.institution is None:
+        return redirect('dashboard')
+
+    institution = request.user.institution
+
+    teacher = get_object_or_404(
+        User,
+        id=teacher_id,
+        role='teacher',
+        institution=institution,
+    )
+
+    selected_ids = set(request.POST.getlist('group_ids'))
+
+    if not selected_ids:
+        messages.error(request, 'Select at least one group.')
+        return redirect('admin_users')
+
+    selected_groups = Group.objects.filter(
+        id__in=selected_ids,
+        institution=institution,
+    )
+
+    # POST ilə başqa müəssisənin və ya olmayan qrupun ID-si göndərilməsin.
+    if selected_groups.count() != len(selected_ids):
+        messages.error(request, 'One or more selected groups are invalid.')
+        return redirect('admin_users')
+
+    count = 0
+
+    for group in selected_groups:
+        group.teachers.add(teacher)
+        count += 1
+
+    messages.success(
+        request,
+        f'{count} group(s) assigned to {teacher.get_full_name() or teacher.username}.',
+    )
+    return redirect('admin_users')
+
+@login_required
+@require_POST
+def admin_change_teacher_password_view(request, teacher_id):
+    if not request.user.is_admin() or request.user.institution is None:
+        return redirect('dashboard')
+
+    teacher = get_object_or_404(
+        User,
+        id=teacher_id,
+        role='teacher',
+        institution=request.user.institution,
+    )
+
+    password = request.POST.get('new_password', '')
+    confirmation = request.POST.get('confirm_password', '')
+
+    if len(password) < 6:
+        messages.error(request, 'Password must be at least 6 characters.')
+    elif password != confirmation:
+        messages.error(request, 'The passwords do not match.')
+    else:
+        teacher.set_password(password)
+        teacher.save(update_fields=['password'])
+        messages.success(
+            request,
+            f'Password updated for {teacher.get_full_name() or teacher.username}.',
+        )
+
+    return redirect('admin_users')
+
+@login_required
+@require_POST
+def admin_transfer_group_view(request, group_id):
+    if not request.user.is_admin() or request.user.institution is None:
+        return redirect('dashboard')
+
+    institution = request.user.institution
+
+    group = get_object_or_404(
+        Group,
+        id=group_id,
+        institution=institution,
+    )
+
+    target_teacher = get_object_or_404(
+        User,
+        id=request.POST.get('target_teacher_id'),
+        role='teacher',
+        institution=institution,
+    )
+
+    source_teacher = get_object_or_404(
+        User,
+        id=request.POST.get('source_teacher_id'),
+        role='teacher',
+        institution=institution,
+    )
+
+    if not group.teachers.filter(id=source_teacher.id).exists():
+        messages.error(request, 'The selected teacher is not assigned to this group.')
+        return redirect('admin_users')
+
+    if source_teacher.id == target_teacher.id:
+        messages.error(request, 'Choose a different teacher.')
+        return redirect('admin_users')
+
+    group.teachers.remove(source_teacher)
+    group.teachers.add(target_teacher)
+
+    messages.success(
+        request,
+        f'{group.name} was transferred from '
+        f'{source_teacher.get_full_name() or source_teacher.username} '
+        f'to {target_teacher.get_full_name() or target_teacher.username}.',
+    )
+    return redirect('admin_users')
+
+@login_required
+@require_POST
+def admin_remove_group_teacher_view(request, group_id):
+    if not request.user.is_admin() or request.user.institution is None:
+        return redirect('dashboard')
+
+    group = get_object_or_404(
+        Group,
+        id=group_id,
+        institution=request.user.institution,
+    )
+
+    teacher = get_object_or_404(
+        User,
+        id=request.POST.get('teacher_id'),
+        role='teacher',
+        institution=request.user.institution,
+    )
+    if not group.teachers.filter(id=teacher.id).exists():
+        messages.info(request, 'This teacher is not assigned to the group.')
+    else:
+        group.teachers.remove(teacher)
+        messages.success(
+            request,
+            f'{group.name} was removed from {teacher.get_full_name() or teacher.username}.',
+        )
+
+    return redirect('admin_users')
+
+@login_required
 def admin_group_detail_view(request, group_id):
     if not request.user.is_admin() or request.user.institution is None:
         return redirect('dashboard')
 
     group = get_object_or_404(
-        Group.objects.select_related('teacher'),
-        id=group_id, institution=request.user.institution,
+        Group.objects.prefetch_related('teachers', 'students'),
+        id=group_id,
+        institution=request.user.institution,
     )
 
     if request.method == 'POST':
-        student = group.students.filter(id=request.POST.get('student_id')).first()
-        if student:
-            group.students.remove(student)
-            messages.success(
-                request,
-                f"{student.get_full_name() or student.username} was removed from the group.",
+        action = request.POST.get('action')
+        student_id = request.POST.get('student_id')
+
+        if action == 'add':
+            student = get_object_or_404(
+                User,
+                id=student_id,
+                role='student',
+                institution=request.user.institution,
             )
+
+            if group.students.filter(id=student.id).exists():
+                messages.info(request, 'This student is already in the group.')
+            else:
+                group.students.add(student)
+                messages.success(
+                    request,
+                    f'{student.get_full_name() or student.username} was added to {group.name}.',
+                )
+
+        elif action == 'edit':
+            student = get_object_or_404(
+                group.students.filter(role='student'),
+                id=student_id,
+            )
+            edit_form = AdminStudentEditForm(request.POST, instance=student)
+            new_password = request.POST.get('new_password', '')
+            confirm_password = request.POST.get('confirm_password', '')
+
+            if new_password and len(new_password) < 6:
+                messages.error(request, 'Password must be at least 6 characters.')
+            elif new_password != confirm_password:
+                messages.error(request, 'The passwords do not match.')
+            elif edit_form.is_valid():
+                student = edit_form.save(commit=False)
+
+                if new_password:
+                    student.set_password(new_password)
+
+                student.save()
+                messages.success(
+                    request,
+                    f'{student.get_full_name() or student.username} was updated.',
+                )
+            else:
+                for errors in edit_form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+
+        else:
+            student = group.students.filter(
+                id=student_id,
+                role='student',
+            ).first()
+
+            if student:
+                group.students.remove(student)
+                messages.success(
+                    request,
+                    f'{student.get_full_name() or student.username} was removed from the group.',
+                )
+
         return redirect('admin_group_detail', group_id=group.id)
 
-    students = group.students.order_by('last_name', 'first_name', 'username')
+    students = group.students.filter(role='student').order_by(
+        'last_name', 'first_name', 'username'
+    )
+
+    available_students = (
+        User.objects.filter(
+            institution=request.user.institution,
+            role='student',
+        )
+        .exclude(student_groups=group)
+        .order_by('last_name', 'first_name', 'username')
+    )
+
     return render(request, 'admin_group_detail.html', {
         'group': group,
         'students': students,
+        'available_students': available_students,
     })
-
-VIOLATION_KINDS = {'tab_hidden', 'window_blur', 'paste'}
-
-
 @login_required
 @require_POST
 def exam_violation_view(request, exam_id):

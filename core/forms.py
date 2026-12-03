@@ -116,6 +116,28 @@ class TeacherForm(forms.ModelForm):
         if commit:
             user.save()
         return user
+class AdminStudentEditForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ['first_name', 'last_name', 'username', 'email']
+        widgets = {
+            'first_name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'First name',
+            }),
+            'last_name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Last name',
+            }),
+            'username': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Username',
+            }),
+            'email': forms.EmailInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Email address',
+            }),
+        }
 class StudentForm(TeacherForm):
     pass
 class ExamForm(forms.ModelForm):
@@ -220,28 +242,26 @@ class GroupForm(forms.ModelForm):
 class AdminGroupForm(forms.ModelForm):
     class Meta:
         model = Group
-        fields = ['name', 'teacher']
+        fields = ['name', 'teachers']
         widgets = {
-            'name': forms.TextInput(
-                attrs={
-                    'class': 'form-control',
-                    'placeholder': 'Example: 2445a',
-                }
-            ),
-            'teacher': forms.Select(
-                attrs={'class': 'form-control'}
-            ),
+            'name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Example: 2445a',
+            }),
+            'teachers': forms.SelectMultiple(attrs={
+                'class': 'form-control',
+            }),
         }
         labels = {
             'name': 'Group name',
-            'teacher': 'Teacher',
+            'teachers': 'Teachers',
         }
 
     def __init__(self, *args, institution=None, **kwargs):
         super().__init__(*args, **kwargs)
 
         if institution:
-            self.fields['teacher'].queryset = User.objects.filter(
+            self.fields['teachers'].queryset = User.objects.filter(
                 institution=institution,
                 role='teacher',
             ).order_by('first_name', 'last_name', 'username')

@@ -14,11 +14,11 @@ class Group(models.Model):
         verbose_name='Institution',
     )
 
-    teacher = models.ForeignKey(
+    teachers = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
         limit_choices_to={'role': 'teacher'},
-        related_name='teacher_groups'
+        related_name='teacher_groups',
+        blank=True,
     )
     
     students = models.ManyToManyField(

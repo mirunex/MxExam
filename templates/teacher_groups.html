@@ -12,12 +12,13 @@
         <div>
             <h5 class="fw-bold mb-1">
                 {{ g.name }}
-                {% if g.teacher_id == request.user.id %}
-                    <span class="badge bg-success ms-2">Your group</span>
-                {% endif %}
+                <span class="badge bg-success ms-2">Your group</span>
             </h5>
             <div class="text-white-50 small">
-                Teacher: {{ g.teacher.get_full_name|default:g.teacher.username }}
+                Teachers:
+                {% for teacher in g.teachers.all %}
+                    {{ teacher.get_full_name|default:teacher.username }}{% if not forloop.last %}, {% endif %}
+                {% endfor %}
             </div>
         </div>
         <a class="btn btn-sm btn-outline-light rounded-pill px-3" href="{% url 'teacher_group_detail' g.id %}">

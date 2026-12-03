@@ -6,8 +6,8 @@
   .utable{width:100%;border-collapse:collapse}
   .utable th,.utable td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}
   .utable th{color:var(--muted);font-weight:600;font-size:13px}
-  .chip{display:inline-block;padding:2px 9px;margin:1px 3px 1px 0;border-radius:99px;font-size:12px;
-        background:#e7efe9;color:var(--side)}
+  .chip{display:inline-block;padding:3px 10px;margin:1px 3px 1px 0;border:1px solid #c4b5fd !important;border-radius:99px;font-size:12px;
+        background:#6d28d9 !important;color:#fff !important;font-weight:800;letter-spacing:.02em;white-space:nowrap}
   h2.sec{margin:0 0 12px;font-size:18px}
   .gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
   .gcard{display:block;text-decoration:none;color:var(--ink);background:var(--card);
@@ -17,6 +17,58 @@
   .gcard small{color:var(--muted)}
   .gcard .cnt{margin-top:10px;font-weight:600;color:var(--green)}
   .note{background:#fff6e0;border:1px solid #f0d48a;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+  .utable th,.utable td { vertical-align: top; }
+  .teacher-actions { min-width: 42px; }
+  .teacher-actions__button {
+    width: 36px; height: 36px; display: grid; place-items: center;
+    margin-left: auto; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); color: var(--ink); cursor: pointer;
+    font-size: 23px; line-height: 1;
+  }
+  .teacher-actions__button:hover,
+  .teacher-actions__button[aria-expanded="true"] { border-color: var(--amber); background: var(--side); color:#fff; }
+  .teacher-actions__menu {
+    position: fixed; z-index: 1200; top: 0; left: 0; width: 184px;
+    display: grid; gap: 4px; margin: 0; padding: 7px;
+    border: 1px solid var(--line); border-radius: 11px;
+    background: var(--card); box-shadow: 0 10px 24px #0005;
+  }
+  .teacher-actions__menu[hidden] { display: none !important; }
+  .teacher-actions__menu button {
+    width: 100%; padding: 8px 10px; border: 0; border-radius: 7px;
+    background: transparent; color: var(--ink); text-align: left; cursor: pointer;
+  }
+  .teacher-actions__menu button:hover { background: color-mix(in srgb, var(--side) 12%, transparent); }
+  .teacher-actions__menu .remove-action { color: #b53232; }
+  .teacher-dialog {
+    width: min(410px, calc(100vw - 32px)); max-width: 410px;
+    max-height: min(560px, calc(100vh - 32px)); overflow: hidden;
+    margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--card); color: var(--ink); box-shadow: 0 22px 60px #0005;
+  }
+  .teacher-dialog::backdrop { background: rgba(9, 8, 20, .68); backdrop-filter: blur(2px); }
+  .teacher-dialog__body { padding: 18px; }
+  .teacher-dialog__head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .teacher-dialog__head h3 { margin:0; font-size:17px; }
+  .teacher-dialog__close { width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--muted); font-size:20px; cursor:pointer; }
+  .teacher-dialog__close:hover { background:rgba(120,110,140,.12); }
+  .teacher-dialog__help { margin:0 0 12px; color:var(--muted); font-size:12px; line-height:1.45; }
+  .teacher-dialog__list { max-height:250px; overflow:auto; margin:0 0 12px; padding:6px; border:1px solid var(--line); border-radius:9px; }
+  .teacher-dialog__option { display:block; padding:8px; border-radius:7px; cursor:pointer; }
+  .teacher-dialog__option:hover { background:color-mix(in srgb, var(--side) 8%, transparent); }
+  .teacher-dialog__option input { accent-color:#8b5cf6; }
+  .teacher-dialog__group { display:grid; grid-template-columns:1fr; gap:8px; padding:9px 4px; border-bottom:1px solid var(--line); }
+  .teacher-dialog__group:last-child { border-bottom:0; }
+  .teacher-dialog__group-name { font-weight:650; }
+  .teacher-dialog__group form { display:flex; gap:7px; align-items:center; }
+  .teacher-dialog__group select { flex:1; min-width:0; }
+  .teacher-dialog__actions { display:flex; justify-content:flex-end; gap:8px; }
+  .teacher-dialog__empty { margin:0; padding:10px; color:var(--muted); font-size:13px; }
+  .gcard .unassigned { color:var(--amber); font-weight:650; }
+  @media(max-width:700px) {
+    .teacher-dialog__body { padding:14px; }
+    .teacher-dialog__group form { flex-wrap:wrap; }
+  }
 </style>
 
 <div class="top">
@@ -39,7 +91,13 @@
     {% for g in groups %}
       <a class="gcard" href="{% url 'admin_group_detail' g.id %}">
         <b>{{ g.name }}</b>
-        <small>Teacher: {{ g.teacher.get_full_name|default:g.teacher.username }}</small>
+        <small>
+          {% for teacher in g.teachers.all %}
+            {% if forloop.first %}Teachers: {% endif %}{{ teacher.get_full_name|default:teacher.username }}{% if not forloop.last %}, {% endif %}
+          {% empty %}
+            <span class="unassigned">Unassigned · available to assign</span>
+          {% endfor %}
+        </small>
         <div class="cnt">{{ g.student_count }} students →</div>
       </a>
     {% empty %}
@@ -52,18 +110,232 @@
   <h2 class="sec">Teachers ({{ teachers|length }})</h2>
   <div style="overflow-x:auto">
   <table class="utable">
-    <tr><th>Full name</th><th>Username</th><th>Email</th><th>Groups</th></tr>
+    <tr><th>Full name</th><th>Username</th><th>Email</th><th>Groups</th><th style="text-align:right">Actions</th></tr>
     {% for u in teachers %}
     <tr>
       <td>{{ u.get_full_name|default:"—" }}</td>
       <td>{{ u.username }}</td>
       <td>{{ u.email|default:"—" }}</td>
-      <td>{% for g in u.teacher_groups.all %}<span class="chip">{{ g.name }}</span>{% empty %}—{% endfor %}</td>
+      <td>
+        {% for g in u.teacher_groups.all %}
+          <span class="chip">{{ g.name }}</span>
+        {% empty %}
+          —
+        {% endfor %}
+      </td>
+      <td class="actions-cell">
+        <div class="teacher-actions">
+          <button class="teacher-actions__button" type="button"
+                  data-menu-toggle="teacher-menu-{{ u.id }}"
+                  aria-controls="teacher-menu-{{ u.id }}" aria-expanded="false"
+                  aria-label="Teacher actions for {{ u.username }}">⋮</button>
+          <div class="teacher-actions__menu" id="teacher-menu-{{ u.id }}" hidden>
+            <button type="button" data-open-dialog="change-password-{{ u.id }}">Change password</button>
+            <button type="button" data-open-dialog="assign-groups-{{ u.id }}">Assign groups</button>
+            <button type="button" data-open-dialog="transfer-groups-{{ u.id }}">Transfer group</button>
+            <button class="remove-action" type="button" data-open-dialog="remove-groups-{{ u.id }}">Remove group from teacher</button>
+          </div>
+        </div>
+
+        <dialog class="teacher-dialog" id="change-password-{{ u.id }}">
+  <form class="teacher-dialog__body"
+        method="post"
+        action="{% url 'admin_change_teacher_password' u.id %}">
+    {% csrf_token %}
+
+    <div class="teacher-dialog__head">
+      <h3>Change teacher password</h3>
+      <button class="teacher-dialog__close"
+              type="button"
+              data-close-dialog
+              aria-label="Close">×</button>
+    </div>
+
+    <p class="teacher-dialog__help">
+      Set a new password for {{ u.get_full_name|default:u.username }}.
+    </p>
+
+    <label for="teacher-new-password-{{ u.id }}">New password</label>
+    <input class="form-control"
+           id="teacher-new-password-{{ u.id }}"
+           name="new_password"
+           type="password"
+           minlength="6"
+           autocomplete="new-password"
+           required>
+
+    <label for="teacher-confirm-password-{{ u.id }}">Confirm password</label>
+    <input class="form-control"
+           id="teacher-confirm-password-{{ u.id }}"
+           name="confirm_password"
+           type="password"
+           minlength="6"
+           autocomplete="new-password"
+           required>
+
+    <div class="teacher-dialog__actions">
+      <button class="btn ghost" type="button" data-close-dialog>Cancel</button>
+      <button class="btn" type="submit">Update password</button>
+    </div>
+  </form>
+</dialog>
+
+        <dialog class="teacher-dialog" id="assign-groups-{{ u.id }}">
+          <form class="teacher-dialog__body" method="post" action="{% url 'admin_assign_teacher_groups' u.id %}">
+            {% csrf_token %}
+            <div class="teacher-dialog__head">
+              <h3>Assign groups</h3>
+              <button class="teacher-dialog__close" type="button" data-close-dialog aria-label="Close">×</button>
+            </div>
+            <p class="teacher-dialog__help">Choose groups for {{ u.get_full_name|default:u.username }}. Existing teachers will keep access to the group.</p>
+            <div class="teacher-dialog__list">
+              {% for g in groups %}
+                {% if u not in g.teachers.all %}
+                  <label class="teacher-dialog__option">
+                    <input type="checkbox" name="group_ids" value="{{ g.id }}">
+                    {{ g.name }}
+                    {% for assigned_teacher in g.teachers.all %}<small>{% if forloop.first %} · currently {% endif %}{{ assigned_teacher.get_full_name|default:assigned_teacher.username }}{% if not forloop.last %}, {% endif %}</small>{% empty %}<small> · unassigned</small>{% endfor %}
+                  </label>
+                {% endif %}
+              {% empty %}
+                <p class="teacher-dialog__empty">There are no groups yet.</p>
+              {% endfor %}
+            </div>
+            <div class="teacher-dialog__actions">
+              <button class="btn ghost" type="button" data-close-dialog>Cancel</button>
+              <button class="btn" type="submit">Assign selected</button>
+            </div>
+          </form>
+        </dialog>
+
+        <dialog class="teacher-dialog" id="transfer-groups-{{ u.id }}">
+          <div class="teacher-dialog__body">
+            <div class="teacher-dialog__head">
+              <h3>Transfer group</h3>
+              <button class="teacher-dialog__close" type="button" data-close-dialog aria-label="Close">×</button>
+            </div>
+            <p class="teacher-dialog__help">Choose where to transfer one of this teacher’s groups.</p>
+            <div class="teacher-dialog__list">
+              {% for g in u.teacher_groups.all %}
+                <div class="teacher-dialog__group">
+                  <span class="teacher-dialog__group-name">{{ g.name }}</span>
+                  <form method="post" action="{% url 'admin_transfer_group' g.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="source_teacher_id" value="{{ u.id }}">
+                    <select name="target_teacher_id" required>
+                      <option value="">Choose teacher</option>
+                      {% for target in teachers %}
+                        {% if target.id != u.id %}<option value="{{ target.id }}">{{ target.get_full_name|default:target.username }}</option>{% endif %}
+                      {% endfor %}
+                    </select>
+                    <button class="btn" type="submit">Transfer</button>
+                  </form>
+                </div>
+              {% empty %}
+                <p class="teacher-dialog__empty">This teacher has no groups to transfer.</p>
+              {% endfor %}
+            </div>
+          </div>
+        </dialog>
+
+        <dialog class="teacher-dialog" id="remove-groups-{{ u.id }}">
+          <div class="teacher-dialog__body">
+            <div class="teacher-dialog__head">
+              <h3>Remove group</h3>
+              <button class="teacher-dialog__close" type="button" data-close-dialog aria-label="Close">×</button>
+            </div>
+            <p class="teacher-dialog__help">The group and its students stay in the database. Only the teacher assignment is removed.</p>
+            <div class="teacher-dialog__list">
+              {% for g in u.teacher_groups.all %}
+                <div class="teacher-dialog__group">
+                  <span class="teacher-dialog__group-name">{{ g.name }}</span>
+                  <form method="post" action="{% url 'admin_remove_group_teacher' g.id %}"
+                        onsubmit="return confirm('Remove this group from the teacher? The group and its students will remain.');">
+                    {% csrf_token %}
+                    <input type="hidden" name="teacher_id" value="{{ u.id }}">
+                    <button class="btn ghost" type="submit">Remove</button>
+                  </form>
+                </div>
+              {% empty %}
+                <p class="teacher-dialog__empty">This teacher has no groups to remove.</p>
+              {% endfor %}
+            </div>
+          </div>
+        </dialog>
+      </td>
     </tr>
     {% empty %}
-    <tr><td colspan="4">There are no teachers yet.</td></tr>
+    <tr><td colspan="5">There are no teachers yet.</td></tr>
     {% endfor %}
   </table>
   </div>
 </div>
+
+<script>
+function closeTeacherMenus(except) {
+  document.querySelectorAll('.teacher-actions__menu:not([hidden])').forEach(function (menu) {
+    if (menu === except) return;
+    menu.hidden = true;
+    const button = document.querySelector('[data-menu-toggle="' + menu.id + '"]');
+    if (button) button.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function placeTeacherMenu(menu, button) {
+  const anchor = button.getBoundingClientRect();
+  const edge = 12;
+  const gap = 6;
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const left = Math.max(edge, Math.min(anchor.right - width, window.innerWidth - width - edge));
+  // Keep the compact menu above its trigger; only drop below when there is no room.
+  let top = anchor.top - height - gap;
+  if (top < edge) top = anchor.bottom + gap;
+  top = Math.max(edge, Math.min(top, window.innerHeight - height - edge));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+
+document.querySelectorAll('[data-menu-toggle]').forEach(function (button) {
+  button.addEventListener('click', function (event) {
+    event.stopPropagation();
+    const menu = document.getElementById(button.dataset.menuToggle);
+    if (!menu) return;
+    const shouldOpen = menu.hidden;
+    closeTeacherMenus(menu);
+    // The table is inside an overflow-x scroller. Move the popup to <body> so
+    // it cannot be clipped or create scrollbars at the edges of that scroller.
+    if (menu.parentElement !== document.body) document.body.appendChild(menu);
+    menu.hidden = !shouldOpen;
+    button.setAttribute('aria-expanded', String(shouldOpen));
+    if (shouldOpen) placeTeacherMenu(menu, button);
+  });
+});
+
+window.addEventListener('resize', function () { closeTeacherMenus(); });
+document.addEventListener('scroll', function () { closeTeacherMenus(); }, true);
+
+document.addEventListener('click', function (event) {
+  const openButton = event.target.closest('[data-open-dialog]');
+  if (openButton) {
+    closeTeacherMenus();
+    const dialog = document.getElementById(openButton.dataset.openDialog);
+    if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+  } else if (!event.target.closest('.teacher-actions__menu')) {
+    closeTeacherMenus();
+  }
+
+  const closeButton = event.target.closest('[data-close-dialog]');
+  if (closeButton) {
+    const dialog = closeButton.closest('dialog');
+    if (dialog) dialog.close();
+  }
+});
+
+document.querySelectorAll('.teacher-dialog').forEach(function (dialog) {
+  dialog.addEventListener('click', function (event) {
+    if (event.target === dialog) dialog.close();
+  });
+});
+</script>
 {% endblock %}

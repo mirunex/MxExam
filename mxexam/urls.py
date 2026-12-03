@@ -28,6 +28,22 @@ urlpatterns = [
     path('admin-panel/students/import/confirm/', views.student_import_confirm_view, name='student_import_confirm'),
     path('admin-panel/groups/<int:group_id>/', views.admin_group_detail_view, name='admin_group_detail'),
     path('admin-panel/users/', views.admin_users_view, name='admin_users'),
+    path('admin-panel/teachers/<int:teacher_id>/assign-groups/', views.admin_assign_teacher_groups_view, name='admin_assign_teacher_groups'),
+    path(
+    'admin-panel/groups/<int:group_id>/transfer/',
+    views.admin_transfer_group_view,
+    name='admin_transfer_group',
+),
+    path(
+    'admin-panel/groups/<int:group_id>/remove-teacher/',
+    views.admin_remove_group_teacher_view,
+    name='admin_remove_group_teacher',
+),
+path(
+    'admin-panel/teachers/<int:teacher_id>/change-password/',
+    views.admin_change_teacher_password_view,
+    name='admin_change_teacher_password',
+),
     # İmtahan əməliyyatları  
     path('teacher/exam/delete/<int:exam_id>/', views.delete_exam_view, name='delete_exam'),
     path('teacher/exam/<int:exam_id>/add-question/', views.add_question_view, name='add_question'),

@@ -95,11 +95,11 @@
             </div>
 
             <div class="form-row">
-                <label for="{{ group_form.teacher.id_for_label }}">
-                    {{ group_form.teacher.label }}
+                <label for="{{ group_form.teachers.id_for_label }}">
+                    {{ group_form.teachers.label }}
                 </label>
-                {{ group_form.teacher }}
-                {{ group_form.teacher.errors }}
+                {{ group_form.teachers }}
+                {{ group_form.teachers.errors }}
             </div>
 
             <button class="btn" type="submit">
@@ -115,7 +115,7 @@
             <thead>
                 <tr>
                     <th>Group</th>
-                    <th>Teacher</th>
+                    <th>Teachers</th>
                     <th>Student count</th>
                 </tr>
             </thead>
@@ -125,7 +125,11 @@
                 <tr>
                     <td class="group-name">{{ group.name }}</td>
                     <td class="teacher-name">
-                        {{ group.teacher.get_full_name|default:group.teacher.username }}
+                        {% for teacher in group.teachers.all %}
+                            {{ teacher.get_full_name|default:teacher.username }}{% if not forloop.last %}, {% endif %}
+                        {% empty %}
+                            Unassigned
+                        {% endfor %}
                     </td>
                     <td>{{ group.students.count }}</td>
                 </tr>
