@@ -75,6 +75,24 @@
             box-shadow: 0 6px 20px rgba(236, 72, 153, 0.5);
             color: white;
         }
+
+        .exam-countdown {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            min-height: 44px;
+            padding: 9px 14px;
+            border: 1px solid rgba(129, 140, 248, .34);
+            border-radius: 12px;
+            background: linear-gradient(135deg, rgba(99, 102, 241, .17), rgba(139, 92, 246, .12));
+            color: #c7d2fe;
+            font-weight: 600;
+        }
+
+        .exam-countdown time { color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+        .exam-countdown.is-ended { border-color: rgba(148,163,184,.25); background: rgba(148,163,184,.08); color: #cbd5e1; }
     </style>
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
@@ -124,7 +142,10 @@
                                                 </p>
                                                 <div class="d-flex flex-wrap gap-2 mb-4">
                                                     <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
-                                                        ⏱️ {{ exam.duration_minutes }} minutes
+                                                        Start: {{ exam.start_time|date:"d.m.Y H:i"|default:"—" }}
+                                                    </span>
+                                                    <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
+                                                        End: {{ exam.scheduled_end_time|date:"d.m.Y H:i"|default:"—" }}
                                                     </span>
                                                     <span class="badge bg-warning bg-opacity-25 text-warning border border-warning rounded-pill px-3 py-2">
                                                         ⚠️ Maximum warnings: {{ exam.max_warnings }}
@@ -135,6 +156,14 @@
                                                 <span class="badge bg-success fs-6">
                                                     Result: {{ exam.result.score }} / {{ exam.result.total }}
                                                 </span>
+                                            {% elif exam.start_is_pending %}
+                                                <div class="exam-start-control" data-start-at="{{ exam.start_time|date:'c' }}" data-end-at="{{ exam.scheduled_end_time|date:'c' }}">
+                                                    <div class="exam-countdown" role="status" aria-live="polite">
+                                                        <span data-countdown-label>Starts in</span>
+                                                        <time data-countdown-value>--:--:--</time>
+                                                    </div>
+                                                    <a href="{% url 'start_exam' exam.id %}" class="btn-glass-gradient w-100 py-2" data-start-button hidden>Start exam</a>
+                                                </div>
                                             {% else %}
                                                 <a href="{% url 'start_exam' exam.id %}" class="btn-glass-gradient w-100 py-2">
                                                     Start exam
@@ -161,6 +190,51 @@
         <a href="https://mirunex.com" target="_blank" rel="noopener">Mirunex team</a>
     </footer>
 
+    <script>
+        (() => {
+            const pad = (value) => String(value).padStart(2, '0');
+            document.querySelectorAll('.exam-start-control').forEach((control) => {
+                const startsAt = Date.parse(control.dataset.startAt);
+                const endsAt = Date.parse(control.dataset.endAt);
+                const countdown = control.querySelector('.exam-countdown');
+                const label = control.querySelector('[data-countdown-label]');
+                const value = control.querySelector('[data-countdown-value]');
+                const startButton = control.querySelector('[data-start-button]');
+
+                const update = () => {
+                    const now = Date.now();
+                    if (Number.isFinite(endsAt) && now >= endsAt) {
+                        startButton.hidden = true;
+                        countdown.classList.add('is-ended');
+                        label.textContent = 'Exam ended';
+                        value.textContent = '';
+                        return false;
+                    }
+                    if (now >= startsAt) {
+                        countdown.hidden = true;
+                        startButton.hidden = false;
+                        return false;
+                    }
+
+                    const seconds = Math.ceil((startsAt - now) / 1000);
+                    const days = Math.floor(seconds / 86400);
+                    const hours = Math.floor((seconds % 86400) / 3600);
+                    const minutes = Math.floor((seconds % 3600) / 60);
+                    const remainingSeconds = seconds % 60;
+                    value.textContent = days
+                        ? days + 'd ' + pad(hours) + ':' + pad(minutes) + ':' + pad(remainingSeconds)
+                        : pad(hours) + ':' + pad(minutes) + ':' + pad(remainingSeconds);
+                    return true;
+                };
+
+                if (update()) {
+                    const timer = window.setInterval(() => {
+                        if (!update()) window.clearInterval(timer);
+                    }, 1000);
+                }
+            });
+        })();
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

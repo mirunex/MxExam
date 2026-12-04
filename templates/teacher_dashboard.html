@@ -2,6 +2,100 @@
 {% block title %}Exams{% endblock %}
 
 {% block content %}
+<style>
+    .exam-actions-toggle {
+        width: 38px;
+        height: 38px;
+        display: inline-grid;
+        place-items: center;
+        padding: 0;
+        border: 1px solid rgba(255,255,255,.2);
+        border-radius: 12px;
+        background: rgba(255,255,255,.07);
+        color: #f8fafc;
+        font-size: 24px;
+        line-height: 1;
+        transition: background .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    .exam-actions-toggle:hover,
+    .exam-actions-toggle[aria-expanded="true"] {
+        background: rgba(139,92,246,.22);
+        border-color: rgba(196,181,253,.55);
+        color: #fff;
+    }
+    .exam-actions-menu {
+        min-width: 176px;
+        padding: 6px;
+        border: 1px solid rgba(196,181,253,.28);
+        border-radius: 14px;
+        background: rgba(15,20,45,.98);
+        box-shadow: 0 18px 40px rgba(0,0,0,.4);
+        backdrop-filter: blur(16px);
+    }
+    .exam-actions-menu.is-floating {
+        position: fixed !important;
+        z-index: 1080;
+        margin: 0 !important;
+        transform: none !important;
+    }
+    .exam-actions-menu[hidden] { display: none !important; }
+    .exam-actions-menu .dropdown-item {
+        padding: 9px 11px;
+        border-radius: 9px;
+        color: #e2e8f0;
+    }
+    .exam-actions-menu .dropdown-item:hover,
+    .exam-actions-menu .dropdown-item:focus {
+        background: rgba(255,255,255,.09);
+        color: #fff;
+    }
+    .exam-actions-menu .dropdown-item.text-danger { color: #fca5a5 !important; }
+    .exam-actions-menu .dropdown-item.text-danger:hover,
+    .exam-actions-menu .dropdown-item.text-danger:focus {
+        background: rgba(248,113,113,.14);
+        color: #fecaca !important;
+    }
+    .exam-info-modal .modal-content {
+        overflow: hidden;
+        border: 1px solid rgba(196,181,253,.28);
+        border-radius: 20px;
+        background: linear-gradient(145deg, rgba(30,31,54,.98), rgba(15,20,45,.99));
+        color: #f8fafc;
+        box-shadow: 0 24px 70px rgba(0,0,0,.48);
+        backdrop-filter: blur(20px);
+    }
+    .exam-info-modal .modal-header { border-bottom: 1px solid rgba(255,255,255,.1); padding: 20px 24px; }
+    .exam-info-modal .modal-body { padding: 22px 24px 26px; }
+    .exam-info-modal .modal-footer { border-top: 1px solid rgba(255,255,255,.1); padding: 14px 24px; }
+    .exam-info-modal .modal-title { font-weight: 700; }
+    .exam-info-modal .exam-info-subtitle { color: #a5b4fc; font-size: .9rem; margin-top: 3px; }
+    .exam-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .exam-info-item { min-width: 0; padding: 13px 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 13px; background: rgba(255,255,255,.045); }
+    .exam-info-item--wide { grid-column: 1 / -1; }
+    .exam-info-label { display: block; margin-bottom: 5px; color: #94a3b8; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .exam-info-value { color: #f8fafc; font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; }
+    .exam-info-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+    .exam-info-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .exam-info-status.is-active { background: rgba(52,211,153,.14); color: #6ee7b7; }
+    .exam-info-status.is-upcoming { background: rgba(251,191,36,.14); color: #fcd34d; }
+    .exam-info-status.is-ended { background: rgba(148,163,184,.14); color: #cbd5e1; }
+    .exam-info-file { margin-top: 16px; padding: 16px; border: 1px solid rgba(196,181,253,.2); border-radius: 15px; background: rgba(139,92,246,.07); }
+    .exam-info-file-current { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+    .exam-info-file-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .exam-info-file-name { min-width: 0; color: #e2e8f0; overflow-wrap: anywhere; }
+    .exam-info-file .form-control { color: #e2e8f0; border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.06); }
+    .exam-info-file .form-control::file-selector-button { color: #e2e8f0; background: rgba(139,92,246,.25); border: 0; }
+    .exam-edit-modal .modal-content { border: 1px solid rgba(196,181,253,.28); border-radius: 20px; background: linear-gradient(145deg,rgba(30,31,54,.99),rgba(15,20,45,.99)); color: #f8fafc; box-shadow: 0 24px 70px rgba(0,0,0,.48); }
+    .exam-edit-modal .modal-header, .exam-edit-modal .modal-footer { border-color: rgba(255,255,255,.1); }
+    .exam-edit-modal .form-control { color: #f8fafc; border-color: rgba(255,255,255,.18); background: rgba(255,255,255,.07); }
+    .exam-edit-modal .form-control:focus { border-color: #a78bfa; box-shadow: 0 0 0 .2rem rgba(139,92,246,.2); }
+    .exam-edit-label { display:block; margin-bottom:6px; color:#a5b4fc; font-size:.82rem; font-weight:600; }
+    @media (max-width: 575.98px) {
+        .exam-info-grid { grid-template-columns: 1fr; }
+        .exam-info-item--wide { grid-column: auto; }
+        .exam-info-modal .modal-header, .exam-info-modal .modal-body { padding-left: 17px; padding-right: 17px; }
+    }
+</style>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="fw-bold mb-0">📋 Exams</h4>
     <a href="{% url 'create_exam' %}" class="btn-glass-gradient px-4 py-2">➕ Create new exam</a>
@@ -29,7 +123,7 @@
                         <th>Exam</th>
                         <th>Type</th>
                         <th>Start</th>
-                        <th>Duration</th>
+                        <th>End</th>
                         <th>Question count</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -40,15 +134,54 @@
                         <td class="fw-semibold">{{ exam.title }}</td>
                         <td>{{ exam.get_exam_type_display }}</td>
                         <td>{{ exam.start_time|date:"d.m.Y H:i"|default:"—" }}</td>
-                        <td>{{ exam.duration_minutes }} min</td>
+                        <td>{{ exam.scheduled_end_time|date:"d.m.Y H:i"|default:"—" }}</td>
                         <td>{{ exam.questions_per_student }}</td>
                     <td class="text-end">
-                        <a href="{% url 'exam_results' exam.id %}" class="btn btn-sm btn-outline-light rounded-pill px-3 me-1">Results</a>
-                        <form action="{% url 'delete_exam' exam.id %}" method="post" class="d-inline"
-                            onsubmit="return confirm('Delete exam “{{ exam.title }}”? Its questions will also be deleted.');">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Delete</button>
-                        </form>
+                        <div class="dropdown">
+                            <button type="button" class="exam-actions-toggle" data-actions-menu="examActionsMenu{{ exam.id }}" aria-haspopup="true" aria-expanded="false" aria-controls="examActionsMenu{{ exam.id }}" aria-label="Actions for {{ exam.title }}" title="Actions">
+                                <span aria-hidden="true">&#8942;</span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end exam-actions-menu" id="examActionsMenu{{ exam.id }}" hidden>
+                                <button type="button" class="dropdown-item"
+                                    data-bs-toggle="modal" data-bs-target="#examInfoModal"
+                                    data-title="{{ exam.title }}"
+                                    data-type="{{ exam.get_exam_type_display }}"
+                                    data-exam-type="{{ exam.exam_type }}"
+                                    data-maximum-score="{{ exam.info_maximum_score }}"
+                                    data-languages="{{ exam.info_languages }}"
+                                    data-start="{{ exam.start_time|date:'d.m.Y H:i'|default:'Not scheduled' }}"
+                                    data-end="{{ exam.scheduled_end_time|date:'d.m.Y H:i'|default:'Not scheduled' }}"
+                                    data-warnings="{{ exam.max_warnings }}"
+                                    data-problem-limit="{{ exam.info_problem_limit }}"
+                                    data-copy-paste="{% if exam.allow_copy_paste %}Allowed{% else %}Blocked{% endif %}"
+                                    data-hide-names="{% if exam.hide_task_titles %}Enabled{% else %}Disabled{% endif %}"
+                                    data-status="{{ exam.info_status }}"
+                                    data-created="{{ exam.created_at|date:'d.m.Y H:i' }}"
+                                    data-exam-id="{{ exam.id }}"
+                                    data-file-name="{{ exam.info_source_filename }}"
+                                    data-file-url="{% if exam.source_file or exam.pending_source_file %}{% url 'download_exam_source' exam.id %}{% endif %}"
+                                    data-pending-file-name="{{ exam.info_pending_file_name }}"
+                                    data-editable="{% if exam.info_editable %}true{% else %}false{% endif %}"
+                                    data-edit-url="{% url 'edit_exam_settings' exam.id %}"
+                                    data-edit-settings="{{ exam.info_edit_settings }}"
+                                    data-upload-url="{% url 'replace_exam_source' exam.id %}"
+                                    data-file-accept="{% if exam.exam_type == 'code' %}.xlsx{% else %}.pdf{% endif %}">
+                                    <span class="me-2" aria-hidden="true">ⓘ</span>Info
+                                </button>
+                                <div class="dropdown-divider border-secondary my-1"></div>
+                                <a href="{% url 'exam_results' exam.id %}" class="dropdown-item">
+                                    <span class="me-2" aria-hidden="true">◉</span>Results
+                                </a>
+                                <div class="dropdown-divider border-secondary my-1"></div>
+                                <form action="{% url 'delete_exam' exam.id %}" method="post"
+                                    onsubmit="return confirm('Delete exam “{{ exam.title }}”? Its questions will also be deleted.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item text-danger w-100">
+                                        <span class="me-2" aria-hidden="true">⌫</span>Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
                     </td>
                     </tr>
                     {% endfor %}
@@ -59,9 +192,322 @@
         <p class="text-white-50 text-center py-5 mb-0">No exams yet. Click “Create new exam” to get started.</p>
     {% endif %}
 </div>
+
+<div class="modal fade exam-info-modal" id="examInfoModal" tabindex="-1" aria-labelledby="examInfoModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="examInfoModalTitle">Exam information</h5>
+                    <div class="exam-info-subtitle" id="examInfoType">—</div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="exam-info-grid">
+                    <div class="exam-info-item"><span class="exam-info-label">Maximum score</span><span class="exam-info-value" id="examInfoMaximumScore">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Allowed languages</span><span class="exam-info-value" id="examInfoLanguages">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Starts</span><span class="exam-info-value" id="examInfoStart">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Ends</span><span class="exam-info-value" id="examInfoEnd">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Warning limit</span><span class="exam-info-value" id="examInfoWarnings">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Random problems limit</span><span class="exam-info-value" id="examInfoProblemLimit">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Copy and paste</span><span class="exam-info-value" id="examInfoCopyPaste">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Hide problem names</span><span class="exam-info-value" id="examInfoHideNames">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Status</span><span class="exam-info-status" id="examInfoStatus">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Created</span><span class="exam-info-value" id="examInfoCreated">—</span></div>
+                </div>
+                <section class="exam-info-file" aria-labelledby="examInfoFileTitle">
+                    <div class="exam-info-file-current">
+                        <div class="exam-info-file-actions">
+                            <button class="btn btn-sm btn-outline-light rounded-pill px-3" id="examInfoFileReload" type="button">↻ Reload</button>
+                            <a class="btn btn-sm btn-outline-light rounded-pill px-3" id="examInfoFileDownload" href="#" hidden>↓ Download</a>
+                        </div>
+                        <div class="min-w-0 flex-grow-1">
+                            <span class="exam-info-label" id="examInfoFileTitle">Uploaded file</span>
+                            <div class="exam-info-file-name" id="examInfoFileName">—</div>
+                        </div>
+                    </div>
+                    <form id="examSourceForm" method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input class="visually-hidden" id="examSourceInput" type="file" name="pdf_file" required tabindex="-1" aria-label="Choose replacement exam file">
+                        <p class="text-white-50 small mt-2 mb-0" id="examInfoFileHint">Reload is always available. Active sessions keep their assigned problems; returning students receive the replacement when they start again.</p>
+                    </form>
+                </section>
+            </div>
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <small class="text-white-50" id="examInfoEditNote"></small>
+                <button type="button" class="btn btn-outline-light rounded-pill px-4" id="examInfoEditButton">Edit</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade exam-edit-modal" id="examEditModal" tabindex="-1" aria-labelledby="examEditModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" id="examEditForm" method="post">
+            {% csrf_token %}
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-bold" id="examEditModalTitle">Edit exam</h5>
+                    <div class="exam-info-subtitle">Update exam settings before students start.</div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="exam-edit-label" for="editExamTitle">Exam name</label>
+                    <input class="form-control" id="editExamTitle" name="title" maxlength="200" required>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="exam-edit-label" for="editExamStart">Start time</label><input class="form-control" id="editExamStart" name="start_time" type="datetime-local"></div>
+                    <div class="col-md-6"><label class="exam-edit-label" for="editExamEnd">End time</label><input class="form-control" id="editExamEnd" name="end_time" type="datetime-local"></div>
+                    <div class="col-md-6"><label class="exam-edit-label" for="editMaxWarnings">Warning limit</label><input class="form-control" id="editMaxWarnings" name="max_warnings" type="number" min="0" step="1" required></div>
+                </div>
+                <div id="editCodeSettings" class="mt-3" hidden>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="exam-edit-label" for="editMaximumScore">Maximum score</label><input class="form-control" id="editMaximumScore" name="maximum_score" type="number" min="0.01" step="0.01"></div>
+                        <div class="col-md-6"><span class="exam-edit-label">Allowed languages</span><div id="editAllowedLanguages" class="d-flex gap-3 flex-wrap"></div></div>
+                    </div>
+                    <div class="mt-3"><span class="exam-edit-label">Problems per student by score</span><div id="editTaskDistribution" class="row g-3"></div></div>
+                </div>
+                <div id="editQuestionSettings" class="mt-3" hidden>
+                    <label class="exam-edit-label" for="editQuestionsPerStudent">Random questions per student</label>
+                    <input class="form-control" id="editQuestionsPerStudent" name="questions_per_student" type="number" min="1" step="1">
+                </div>
+                <div class="d-flex flex-wrap gap-4 mt-4">
+                    <label class="form-check-label"><input class="form-check-input me-2" type="checkbox" name="allow_copy_paste" value="1" id="editAllowCopyPaste">Allow copy and paste</label>
+                    <label class="form-check-label"><input class="form-check-input me-2" type="checkbox" name="hide_task_titles" value="1" id="editHideTitles">Hide problem names</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn-glass-gradient px-4 py-2">Save changes</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(() => {
+    let activeToggle = null;
+    let activeMenu = null;
+
+    const closeMenu = (restoreFocus = false) => {
+        if (!activeMenu) return;
+        activeMenu.hidden = true;
+        activeMenu.classList.remove('show', 'is-floating');
+        activeMenu.style.removeProperty('top');
+        activeMenu.style.removeProperty('left');
+        activeToggle.setAttribute('aria-expanded', 'false');
+        const previousToggle = activeToggle;
+        activeMenu = null;
+        activeToggle = null;
+        if (restoreFocus) previousToggle.focus();
+    };
+
+    const placeMenu = () => {
+        if (!activeToggle || !activeMenu) return;
+        const buttonRect = activeToggle.getBoundingClientRect();
+        const menuRect = activeMenu.getBoundingClientRect();
+        const margin = 10;
+        let left = buttonRect.right - menuRect.width;
+        left = Math.max(margin, Math.min(left, window.innerWidth - menuRect.width - margin));
+        let top = buttonRect.bottom + 7;
+        if (top + menuRect.height > window.innerHeight - margin) {
+            top = buttonRect.top - menuRect.height - 7;
+        }
+        top = Math.max(margin, Math.min(top, window.innerHeight - menuRect.height - margin));
+        activeMenu.style.left = left + 'px';
+        activeMenu.style.top = top + 'px';
+    };
+
+    document.querySelectorAll('.exam-actions-toggle').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const menu = document.getElementById(button.dataset.actionsMenu);
+            if (activeMenu === menu) {
+                closeMenu();
+                return;
+            }
+            closeMenu();
+            activeToggle = button;
+            activeMenu = menu;
+            document.body.appendChild(menu);
+            menu.hidden = false;
+            menu.classList.add('show', 'is-floating');
+            button.setAttribute('aria-expanded', 'true');
+            placeMenu();
+        });
+    });
+
+    document.addEventListener('click', (event) => {
+        if (activeMenu && !activeMenu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && activeMenu) closeMenu(true);
+    });
+    window.addEventListener('resize', () => closeMenu());
+    window.addEventListener('scroll', () => closeMenu(), true);
+})();
+</script>
+<script>
+(() => {
+    const modal = document.getElementById('examInfoModal');
+    if (!modal) return;
+    const editModal = document.getElementById('examEditModal');
+    const editForm = document.getElementById('examEditForm');
+    const editButton = document.getElementById('examInfoEditButton');
+    let currentInfoTrigger = null;
+    const fields = {
+        title: document.getElementById('examInfoModalTitle'),
+        type: document.getElementById('examInfoType'),
+        maximumScore: document.getElementById('examInfoMaximumScore'),
+        languages: document.getElementById('examInfoLanguages'),
+        start: document.getElementById('examInfoStart'),
+        end: document.getElementById('examInfoEnd'),
+        warnings: document.getElementById('examInfoWarnings'),
+        problemLimit: document.getElementById('examInfoProblemLimit'),
+        copyPaste: document.getElementById('examInfoCopyPaste'),
+        hideNames: document.getElementById('examInfoHideNames'),
+        status: document.getElementById('examInfoStatus'),
+        created: document.getElementById('examInfoCreated')
+    };
+    modal.addEventListener('show.bs.modal', (event) => {
+        const trigger = event.relatedTarget;
+        if (!trigger) return;
+        const data = trigger.dataset;
+        currentInfoTrigger = trigger;
+        fields.title.textContent = data.title || 'Exam information';
+        fields.type.textContent = data.type || '—';
+        fields.maximumScore.textContent = data.maximumScore || '—';
+        fields.languages.textContent = data.languages || '—';
+        fields.start.textContent = data.start || '—';
+        fields.end.textContent = data.end || '—';
+        fields.warnings.textContent = data.warnings || '—';
+        fields.problemLimit.textContent = data.problemLimit || '—';
+        fields.copyPaste.textContent = data.copyPaste || '—';
+        fields.hideNames.textContent = data.hideNames || '—';
+        fields.created.textContent = data.created || '—';
+        const status = data.status || '—';
+        fields.status.textContent = status;
+        fields.status.className = 'exam-info-status is-' + status.toLowerCase();
+
+        const fileName = document.getElementById('examInfoFileName');
+        const download = document.getElementById('examInfoFileDownload');
+        const sourceForm = document.getElementById('examSourceForm');
+        const sourceInput = document.getElementById('examSourceInput');
+        const reload = document.getElementById('examInfoFileReload');
+        const hint = document.getElementById('examInfoFileHint');
+        fileName.textContent = data.fileName || 'No source file stored — choose it again with Reload';
+        sourceForm.action = data.uploadUrl;
+        sourceInput.accept = data.fileAccept || '.pdf';
+        reload.disabled = false;
+        reload.textContent = '↻ Reload';
+        hint.textContent = data.pendingFileName
+            ? 'A replacement is queued (' + data.pendingFileName + '). Current sessions keep their assigned problems; returning students receive the new file when they start again.'
+            : 'Reload is always available. Active sessions keep their assigned problems; returning students receive the replacement when they start again.';
+        reload.onclick = () => {
+            sourceInput.value = '';
+            sourceInput.click();
+        };
+        sourceInput.onchange = () => {
+            if (!sourceInput.files.length) return;
+            fileName.textContent = sourceInput.files[0].name;
+            reload.disabled = true;
+            reload.textContent = 'Uploading…';
+            hint.textContent = 'Uploading the file and updating the exam problems…';
+            sourceForm.requestSubmit();
+        };
+        if (data.fileUrl) {
+            download.href = data.fileUrl;
+            download.hidden = false;
+        } else {
+            download.removeAttribute('href');
+            download.hidden = true;
+        }
+
+        editButton.disabled = data.editable !== 'true';
+        editButton.title = editButton.disabled ? 'Editing is locked after the first student starts.' : 'Edit exam settings';
+        document.getElementById('examInfoEditNote').textContent = editButton.disabled
+            ? 'Editing locks after the first student starts.'
+            : 'Settings can be edited until the first student starts.';
+    });
+
+    function populateEditForm(trigger) {
+        const data = trigger.dataset;
+        const settings = JSON.parse(data.editSettings || '{}');
+        editForm.action = data.editUrl;
+        document.getElementById('editExamTitle').value = settings.title || '';
+        document.getElementById('editExamStart').value = settings.start_time || '';
+        document.getElementById('editExamEnd').value = settings.end_time || '';
+        document.getElementById('editMaxWarnings').value = settings.max_warnings ?? 3;
+        document.getElementById('editAllowCopyPaste').checked = Boolean(settings.allow_copy_paste);
+        document.getElementById('editHideTitles').checked = Boolean(settings.hide_task_titles);
+
+        const isCode = data.examType === 'code';
+        document.getElementById('editCodeSettings').hidden = !isCode;
+        document.getElementById('editQuestionSettings').hidden = isCode;
+        document.getElementById('editMaximumScore').value = settings.maximum_score || '';
+        document.getElementById('editQuestionsPerStudent').value = settings.questions_per_student || 1;
+
+        const languages = document.getElementById('editAllowedLanguages');
+        languages.replaceChildren();
+        ['python', 'java'].forEach((language) => {
+            const label = document.createElement('label');
+            label.className = 'form-check-label d-flex align-items-center gap-2';
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.name = 'allowed_languages';
+            input.value = language;
+            input.checked = (settings.allowed_languages || []).includes(language);
+            label.append(input, document.createTextNode(language === 'java' ? 'Java' : 'Python'));
+            languages.append(label);
+        });
+
+        const distribution = document.getElementById('editTaskDistribution');
+        distribution.replaceChildren();
+        (settings.task_distribution || []).forEach((group) => {
+            const col = document.createElement('div');
+            col.className = 'col-md-4';
+            const label = document.createElement('label');
+            label.className = 'exam-edit-label';
+            label.textContent = group.key + '-point problems (available: ' + group.available + ')';
+            const input = document.createElement('input');
+            input.className = 'form-control';
+            input.type = 'number';
+            input.min = '0';
+            input.step = '1';
+            input.name = 'task_count_' + group.key;
+            input.value = group.selected;
+            col.append(label, input);
+            distribution.append(col);
+        });
+    }
+
+    editButton.addEventListener('click', () => {
+        if (!currentInfoTrigger || editButton.disabled) return;
+        populateEditForm(currentInfoTrigger);
+        modal.addEventListener('hidden.bs.modal', () => {
+            bootstrap.Modal.getOrCreateInstance(editModal).show();
+        }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(modal).hide();
+    });
+
+    const updatedExamId = new URLSearchParams(window.location.search).get('source_updated');
+    if (updatedExamId && window.bootstrap) {
+        const trigger = Array.from(document.querySelectorAll('[data-exam-id]'))
+            .find((button) => button.dataset.examId === updatedExamId);
+        if (trigger) {
+            bootstrap.Modal.getOrCreateInstance(modal).show(trigger);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('source_updated');
+            window.history.replaceState({}, '', url);
+        }
+    }
+})();
+</script>
 <script>
 (() => {
     const list = document.getElementById('teacher-notifications');

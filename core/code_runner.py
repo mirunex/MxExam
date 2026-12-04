@@ -108,13 +108,13 @@ def run_python(code, input_data=""):
     return run_code(code, input_data, 'python')
 
 
-def check_task(task, code):
+def check_task(task, code, language=None):
     """Gizli testləri yoxlayır. (keçən, ümumi) qaytarır.
 
     Yalnız gizli testlər bal verir; görünən nümunələr heç vaxt bal qazandırmır.
     """
     tests = list(task.test_cases.filter(is_hidden=True).order_by('id'))
-    language = getattr(task, 'language', 'python')
+    language = language or getattr(task, 'language', 'python')
     passed = 0
     for t in tests:
         out, err = run_code(code, t.input_data, language)

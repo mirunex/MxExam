@@ -140,6 +140,17 @@ def parse_tasks_excel(file):
     return tasks, errors
 
 
+def count_tasks_by_points(tasks):
+    """Return the number of parsed tasks for each score value."""
+    counts = {}
+    for task in tasks:
+        # Import parsing passes dictionaries; settings/edit views pass model rows.
+        points = float(task['points'] if isinstance(task, dict) else task.points)
+        key = format(points, 'g')
+        counts[key] = counts.get(key, 0) + 1
+    return dict(sorted(counts.items(), key=lambda item: float(item[0])))
+
+
 # ---------------------------------------------------------------- akademiya formatı
 _LABELS = {'az': ("Nümunələr", "Giriş:", "Çıxış:"), 'en': ("Examples", "Input:", "Output:"),
            'ru': ("Примеры", "Ввод:", "Вывод:")}

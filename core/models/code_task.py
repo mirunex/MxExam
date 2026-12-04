@@ -20,6 +20,8 @@ class CodeTask(models.Model):
     starter_code = models.TextField(blank=True, verbose_name="Starter code")
     reference_code = models.TextField(blank=True, verbose_name="Reference solution")
     points = models.FloatField(default=10.0, verbose_name="Maximum score")
+    is_archived = models.BooleanField(default=False, db_index=True)
+    content_version = models.PositiveIntegerField(default=1, db_index=True)
 
     def __str__(self):
         return self.title
@@ -52,6 +54,11 @@ class CodeSubmission(models.Model):
     )
     task = models.ForeignKey(CodeTask, on_delete=models.CASCADE, related_name="submissions")
     code = models.TextField(blank=True)
+    language = models.CharField(
+        max_length=10,
+        choices=CodeTask.LANGUAGES,
+        default="python",
+    )
     passed = models.IntegerField(default=0)
     total = models.IntegerField(default=0)
     score = models.FloatField(default=0.0)
@@ -63,6 +70,11 @@ class CodeSubmissionAttempt(models.Model):
     student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="code_submission_attempts")
     task = models.ForeignKey(CodeTask, on_delete=models.CASCADE, related_name="submission_attempts")
     code = models.TextField(blank=True)
+    language = models.CharField(
+        max_length=10,
+        choices=CodeTask.LANGUAGES,
+        default="python",
+    )
     passed = models.IntegerField(default=0)
     total = models.IntegerField(default=0)
     score = models.FloatField(default=0.0)

@@ -20,6 +20,18 @@ class ExamSession(models.Model):
         related_name="sessions",
         verbose_name="Assigned questions",
     )
+    assigned_code_tasks = models.ManyToManyField(
+        "core.CodeTask",
+        related_name="assigned_sessions",
+        blank=True,
+        verbose_name="Assigned code tasks",
+    )
+    selected_language = models.CharField(
+        max_length=10,
+        default="python",
+        verbose_name="Selected coding language",
+    )
+    content_version = models.PositiveIntegerField(default=1, verbose_name="Assigned content version")
     started_at = models.DateTimeField(auto_now_add=True, verbose_name="Start time")
     last_seen_at = models.DateTimeField(null=True, blank=True, verbose_name="Last activity")
 

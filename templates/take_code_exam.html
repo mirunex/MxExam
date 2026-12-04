@@ -62,22 +62,22 @@
   .row.ok b{color:var(--ok)} .row.warnrow b{color:var(--warn)}
   .timer-row b{font-size:20px;letter-spacing:.04em}
   .timer-row.low b{color:#fecaca}
-  .selrow{display:flex;align-items:center;gap:12px}
+  .selrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,260px);align-items:end;gap:16px}
   #taskSelect{display:none}
   .langsw{display:flex;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
   .langsw button{border:0;background:transparent;color:var(--mut);font:inherit;font-weight:700;font-size:13px;padding:6px 11px;border-radius:8px;cursor:pointer}
   .langsw button.on{background:linear-gradient(135deg,var(--p1),var(--p2));color:#fff}
-  .dd{position:relative;flex:1;min-width:0}
+  .dd{position:relative;width:100%;min-width:0}
   .dd-btn{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;font:inherit;font-weight:600;
           color:#fff;cursor:pointer;text-align:left;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2)}
   .dd-btn:hover,.dd.open .dd-btn{border-color:#c084fc}
   .dd-btn .arrow{margin-left:auto;color:var(--mut)}
   .dd-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:50;max-height:55vh;overflow:auto;padding:6px;
-           border-radius:14px;background:rgba(15,20,45,.98);border:1px solid rgba(255,255,255,.2);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+           border-radius:14px;background:rgba(15,20,45,.98);border:1px solid rgba(196,181,253,.3);box-shadow:0 18px 40px rgba(0,0,0,.5);backdrop-filter:blur(18px)}
   .dd-list[hidden]{display:none}
-  .dd-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;font-size:14px}
-  .dd-item:hover{background:rgba(255,255,255,.09)}
-  .dd-item.cur{background:rgba(139,92,246,.25)}
+  .dd-item{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;cursor:pointer;font-size:14px;border:1px solid transparent;transition:background .15s,border-color .15s}
+  .dd-item:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
+  .dd-item.cur{background:rgba(139,92,246,.22);border-color:rgba(196,181,253,.35)}
   .dd-item .n{flex:none;width:30px;color:var(--mut);text-align:right}
   .dd-item .t,.dd-btn .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .dd-item .p{flex:none;color:var(--mut);font-size:12px}
@@ -86,7 +86,21 @@
   .bdg.full{background:rgba(52,211,153,.18);color:var(--ok)}
   .bdg.part{background:rgba(251,191,36,.18);color:var(--warn)}
   .bdg.zero{background:rgba(248,113,113,.18);color:var(--bad)}
-  .chip{padding:8px 14px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:14px;white-space:nowrap}
+  .chip{display:block;padding:0 2px 6px;border:0;background:transparent;font-size:12px;color:var(--mut);white-space:nowrap}
+  .language-picker{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .language-dd{position:relative;width:100%}
+  .language-native-select{display:none}
+  .lang-dd-btn{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;font:inherit;font-weight:600;color:#fff;cursor:pointer;text-align:left;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);transition:border-color .15s,background .15s}
+  .lang-dd-btn:hover,.language-dd.open .lang-dd-btn{border-color:#c084fc;background:rgba(255,255,255,.11)}
+  .lang-dd-btn .arrow{margin-left:auto;color:var(--mut);transition:transform .15s}
+  .language-dd.open .lang-dd-btn .arrow{transform:rotate(180deg)}
+  .lang-dd-list{position:absolute;left:0;right:0;top:calc(100% + 7px);z-index:100;display:grid;gap:4px;padding:6px;border-radius:14px;background:rgba(15,20,45,.98);border:1px solid rgba(196,181,253,.32);box-shadow:0 18px 40px rgba(0,0,0,.5);backdrop-filter:blur(18px)}
+  .lang-dd-list[hidden]{display:none}
+  .lang-dd-option{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#e2e8f0;font:inherit;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
+  .lang-dd-option:hover,.lang-dd-option:focus-visible{outline:none;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
+  .lang-dd-option.cur{background:rgba(139,92,246,.22);border-color:rgba(196,181,253,.35);color:#fff}
+  .lang-dd-option .lang-check{margin-left:auto;color:#c4b5fd;opacity:0}
+  .lang-dd-option.cur .lang-check{opacity:1}
   .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 10px;padding:10px 14px}
   .toolbar .btns{display:flex;gap:10px;flex-wrap:wrap}
   .toolbar .btn{padding:9px 16px;font-size:14px}
@@ -130,9 +144,9 @@
   /* Main section */
   select{width:100%;padding:12px 14px;border-radius:12px;font:inherit;font-weight:600;color:#fff;margin-bottom:16px;
          background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);cursor:pointer}
-  select option{color:#111}
   .desc{margin-bottom:0}
   .desc-card{padding:16px 20px;margin-bottom:0;background:rgba(18,22,48,.97)}
+  .desc-card{border-color:rgba(196,181,253,.22);box-shadow:0 12px 34px rgba(0,0,0,.18)}
   .desc-card .dh{margin:0 0 10px;padding-bottom:10px;font-size:16px;border-bottom:1px solid var(--line);
                  display:flex;justify-content:space-between;align-items:center;gap:10px}
   .desc-card .dh small{color:#67e8f9;font-weight:600;font-size:12px}
@@ -180,6 +194,7 @@
     .desc{position:static}
     .samples{grid-template-columns:1fr}
   }
+  @media(max-width:600px){.selrow{grid-template-columns:1fr;gap:12px}.language-picker{max-width:none}}
 </style>
 <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
@@ -222,7 +237,7 @@
       <ul class="tasks" hidden>
         {% for task in tasks %}
           <li class="st-item" id="st{{ task.id }}" data-id="{{ task.id }}"
-              data-points="{{ task.points|stringformat:'f' }}"
+              data-points="{{ task.max_score|stringformat:'f' }}"
               data-score="{% if task.sub %}{{ task.sub.score|stringformat:'f' }}{% endif %}">
             <span>{{ forloop.counter }}. {{ task.t_en|truncatechars:30 }}</span>
             <span class="badge">—</span>
@@ -239,7 +254,7 @@
         <div class="selrow">
           <select id="taskSelect">
             {% for task in tasks %}
-              <option value="{{ task.id }}" data-title="{{ task.t_en|truncatechars:90 }}" data-title-az="{{ task.t_az|truncatechars:90 }}" data-title-en="{{ task.t_en|truncatechars:90 }}" data-title-ru="{{ task.t_ru|truncatechars:90 }}" data-lang="{{ task.language }}" data-pts="{{ task.points|stringformat:'f' }}">{{ forloop.counter }}. {{ task.t_en|truncatechars:70 }}</option>
+              <option value="{{ task.id }}" data-title="{{ task.t_en|truncatechars:90 }}" data-title-az="{{ task.t_az|truncatechars:90 }}" data-title-en="{{ task.t_en|truncatechars:90 }}" data-title-ru="{{ task.t_ru|truncatechars:90 }}" data-lang="{{ task.language }}" data-pts="{{ task.max_score|stringformat:'f' }}">{{ forloop.counter }}. {{ task.t_en|truncatechars:70 }}</option>
             {% endfor %}
           </select>
           <div class="dd" id="dd">
@@ -247,7 +262,26 @@
             <div class="dd-list" id="ddList" hidden></div>
           </div>
 
-          <span class="chip">Code language: <b id="langChip">{% if tasks %}{{ tasks.0.get_language_display }}{% else %}Python{% endif %}</b></span>
+          <div class="language-picker">
+            <span class="chip" id="languageLabel">Code language</span>
+            <select id="languageSelect" class="language-native-select" aria-hidden="true" tabindex="-1">
+              {% for language in allowed_languages %}
+                <option value="{{ language }}" {% if language == selected_language %}selected{% endif %}>{{ language|title }}</option>
+              {% endfor %}
+            </select>
+            <div class="language-dd" id="languageDropdown">
+              <button type="button" class="lang-dd-btn" id="languageDropdownButton" aria-haspopup="listbox" aria-expanded="false" aria-controls="languageDropdownList" aria-labelledby="languageLabel languageCurrent">
+                <span id="languageCurrent">{{ selected_language|title }}</span><span class="arrow" aria-hidden="true">&#9662;</span>
+              </button>
+              <div class="lang-dd-list" id="languageDropdownList" role="listbox" aria-labelledby="languageLabel" hidden>
+                {% for language in allowed_languages %}
+                  <button type="button" class="lang-dd-option{% if language == selected_language %} cur{% endif %}" role="option" data-language="{{ language }}" aria-selected="{% if language == selected_language %}true{% else %}false{% endif %}">
+                    <span>{{ language|title }}</span><span class="lang-check" aria-hidden="true">✓</span>
+                  </button>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
       {% endif %}
@@ -257,7 +291,7 @@
       {% for task in tasks %}
         <div class="desc" data-id="{{ task.id }}" hidden>
           <section class="card desc-card">
-            <h3 class="dh"><span>Task details</span><small>{{ task.get_language_display }} · TASK {{ forloop.counter }} / {{ tasks|length }} · {{ task.points }} points</small></h3>
+            <h3 class="dh"><span>Task details</span><small><span class="code-language-display">{{ selected_language|title }}</span> · TASK {{ forloop.counter }} / {{ tasks|length }} · {{ task.max_score|floatformat:2 }} points</small></h3>
             <div class="ui-language-switch" role="group" aria-label="Problem statement language">
               <span>Statement:</span>
               <button type="button" data-ui-lang="en" class="on" aria-pressed="true">EN</button>
@@ -279,6 +313,7 @@
           </section>
         </div>
         <textarea name="code_{{ task.id }}" id="code{{ task.id }}" hidden>{{ task.initial_code }}</textarea>
+        <input type="hidden" name="language_{{ task.id }}" id="language{{ task.id }}" value="{{ task.initial_language }}">
       {% empty %}
         <section class="card desc-card"><h2>No tasks have been added to this exam.</h2></section>
       {% endfor %}
@@ -530,6 +565,7 @@
     const a = document.getElementById('langChip'), b = document.getElementById('langName');
     if (a) a.textContent = name;
     if (b) b.textContent = name;
+    document.querySelectorAll('.code-language-display').forEach(function (el) { el.textContent = name; });
   }
 
   /* Keep the cursor visible while scrolling */
@@ -591,7 +627,9 @@
     });
     if (select) select.value = id;
     const opt = select && select.options[select.selectedIndex];
-    setTaskLang(opt ? opt.dataset.lang : 'python');
+    setTaskLang(document.getElementById('languageSelect').value);
+    const languageField = document.getElementById('language' + id);
+    if (languageField) languageField.value = document.getElementById('languageSelect').value;
     refreshDD();
     toggleDD(false);
     editor.value = document.getElementById('code' + id).value;
@@ -741,6 +779,81 @@
       });
     });
     select.addEventListener('change', function () { showTask(select.value); });
+    const languageSelect = document.getElementById('languageSelect');
+    const languageDropdown = document.getElementById('languageDropdown');
+    const languageDropdownButton = document.getElementById('languageDropdownButton');
+    const languageDropdownList = document.getElementById('languageDropdownList');
+    const languageCurrent = document.getElementById('languageCurrent');
+
+    function syncLanguageDropdown() {
+      if (!languageDropdownList || !languageCurrent) return;
+      const selected = languageSelect.value;
+      languageCurrent.textContent = selected === 'java' ? 'Java' : 'Python';
+      languageDropdownList.querySelectorAll('.lang-dd-option').forEach(function (option) {
+        const active = option.dataset.language === selected;
+        option.classList.toggle('cur', active);
+        option.setAttribute('aria-selected', String(active));
+      });
+    }
+
+    function closeLanguageDropdown(returnFocus) {
+      languageDropdownList.hidden = true;
+      languageDropdown.classList.remove('open');
+      languageDropdownButton.setAttribute('aria-expanded', 'false');
+      if (returnFocus) languageDropdownButton.focus();
+    }
+
+    syncLanguageDropdown();
+    languageDropdownButton.addEventListener('click', function () {
+      const opening = languageDropdownList.hidden;
+      languageDropdownList.hidden = !opening;
+      languageDropdown.classList.toggle('open', opening);
+      languageDropdownButton.setAttribute('aria-expanded', String(opening));
+      if (opening) {
+        const selected = languageDropdownList.querySelector('[aria-selected="true"]');
+        if (selected) selected.focus();
+      }
+    });
+    languageDropdownList.addEventListener('click', function (event) {
+      const option = event.target.closest('.lang-dd-option');
+      if (!option) return;
+      languageSelect.value = option.dataset.language;
+      syncLanguageDropdown();
+      closeLanguageDropdown(false);
+      languageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      languageDropdownButton.focus();
+    });
+    languageDropdownList.addEventListener('keydown', function (event) {
+      const options = Array.from(languageDropdownList.querySelectorAll('.lang-dd-option'));
+      const index = options.indexOf(document.activeElement);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeLanguageDropdown(true);
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        options[(index + step + options.length) % options.length].focus();
+      }
+    });
+
+languageSelect.addEventListener('change', async function () {
+    syncLanguageDropdown();
+    setTaskLang(languageSelect.value);
+    const languageField = current && document.getElementById('language' + current);
+    if (languageField) languageField.value = languageSelect.value;
+
+    try {
+        const result = await post("{% url 'select_code_language' exam.id %}", {
+            language: languageSelect.value
+        });
+
+        if (result.error) {
+            info(result.error);
+        }
+    } catch (error) {
+        info('Could not save the selected language.');
+    }
+});
     document.getElementById('ddBtn').addEventListener('click', function () { toggleDD(); });
     document.getElementById('ddList').addEventListener('click', function (ev) {
       const it = ev.target.closest('.dd-item');
@@ -748,8 +861,14 @@
     });
     document.addEventListener('click', function (ev) {
       if (!ev.target.closest('#dd')) toggleDD(false);
+      if (!ev.target.closest('#languageDropdown')) closeLanguageDropdown(false);
     });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') toggleDD(false); });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        toggleDD(false);
+        if (!languageDropdownList.hidden) closeLanguageDropdown(true);
+      }
+    });
     document.querySelectorAll('.st-item').forEach(function (li) {
       li.addEventListener('click', function () { showTask(li.dataset.id); });
     });
@@ -758,6 +877,19 @@
     editor.addEventListener('keyup', ensureCaretVisible);
     editor.addEventListener('click', ensureCaretVisible);
     editor.addEventListener('keydown', onKeydown);
+
+    const allowCopyPaste = {{ exam.allow_copy_paste|yesno:"true,false" }};
+    if (!allowCopyPaste) {
+      ['copy', 'cut', 'paste'].forEach(function (eventName) {
+        editor.addEventListener(eventName, function (event) { event.preventDefault(); });
+      });
+      editor.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+      editor.addEventListener('keydown', function (event) {
+        const key = event.key.toLowerCase();
+        if (((event.ctrlKey || event.metaKey) && ['c', 'x', 'v'].includes(key)) ||
+            (event.shiftKey && key === 'insert')) event.preventDefault();
+      }, true);
+    }
 
     document.getElementById('resetBtn').addEventListener('click', function () {
       if (!current) return;
@@ -770,7 +902,11 @@
       runBtn.disabled = true;
       info('Running...');
       try {
-        const data = await post("{% url 'run_code' exam.id %}", { code: editor.value, task_id: current });
+        const data = await post("{% url 'run_code' exam.id %}", {
+    code: editor.value,
+    task_id: current,
+    language: document.getElementById('languageSelect').value
+});
         if (data.error) info(data.error); else renderResults(data.results, data.passed, data.total);
       } catch (e) {
         info('Could not connect to the server.');
@@ -785,7 +921,11 @@
       submitBtn.disabled = true;
       info('Checking your submission...');
       try {
-        const data = await post("{% url 'submit_task' exam.id %}", { code: editor.value, task_id: id });
+        const data = await post("{% url 'submit_task' exam.id %}", {
+          code: editor.value,
+          task_id: id,
+          language: document.getElementById('languageSelect').value
+        });
         if (data.error) {
           info(data.error);
           notify(data.error, 'bad');

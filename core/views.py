@@ -3,7 +3,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
-from pypdf import PdfReader
+from django.urls import reverse
+from pypdf import PdfReader, errors
 from core.forms import (GroupForm, AdminGroupForm, ExamForm, InstitutionForm, PDFUploadForm, TeacherForm, AdminStudentEditForm, StudentForm)
 from core.models import Group, ExamSession, Answer
 from core.models.exam import Exam
@@ -18,7 +19,7 @@ from core.code_import import parse_code_tasks
 from core.code_runner import run_python
 from core.models import CodeTask, CodeTestCase
 import json
-from django.http import JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.views.decorators.http import require_POST
 from core.code_runner import check_task
 from core.models import CodeSubmission, CodeSubmissionAttempt
@@ -29,11 +30,125 @@ from core.models import Violation
 from datetime import timedelta
 from django.utils.dateparse import parse_datetime
 from core.models import ExamEvent
-from core.code_runner import run_code
-from core.excel_tasks import parse_tasks_excel
+from core.code_runner import run_code, LANGUAGES
+from core.excel_tasks import parse_tasks_excel, count_tasks_by_points
 from core.task_build import build_tests
+import math
 
 User = get_user_model()
+
+
+def effective_task_max_score(exam, selected_tasks, task):
+    base_total = sum(float(item.points) for item in selected_tasks)
+    if exam.maximum_score is None or base_total <= 0:
+        return float(task.points)
+    return float(exam.maximum_score) * float(task.points) / base_total
+
+
+ACTIVE_SESSION_GRACE = timedelta(seconds=45)
+
+
+def exam_has_active_sessions(exam, now=None):
+    now = now or timezone.now()
+    return ExamSession.objects.filter(
+        exam=exam,
+        last_seen_at__gte=now - ACTIVE_SESSION_GRACE,
+    ).exists()
+
+
+def parse_exam_source_file(exam, upload):
+    questions, code_tasks, errors = [], [], []
+    try:
+        upload.seek(0)
+        if exam.exam_type == 'code':
+            code_tasks, errors = parse_tasks_excel(upload)
+            if not errors:
+                for index, task in enumerate(code_tasks, start=1):
+                    errors.extend(build_tests(index, task))
+        else:
+            reader = PdfReader(upload)
+            full_text = '\n'.join(page.extract_text() or '' for page in reader.pages)
+            if not full_text.strip():
+                errors.append('No readable text was found in the PDF.')
+            elif exam.exam_type == 'written':
+                questions, errors = parse_written_questions(full_text)
+            else:
+                questions, errors = parse_test_questions(full_text)
+    except Exception:
+        errors.append('The selected file could not be read.')
+
+    found = code_tasks if exam.exam_type == 'code' else questions
+    if not found and not errors:
+        errors.append('No problems were found in the selected file.')
+    return questions, code_tasks, errors
+
+
+def apply_exam_source_file(exam, teacher, upload, questions, code_tasks):
+    old_source_name = exam.source_file.name if exam.source_file else None
+    old_pending_name = exam.pending_source_file.name if exam.pending_source_file else None
+
+    new_distribution = {}
+    if exam.exam_type == 'code':
+        available = count_tasks_by_points(code_tasks)
+        old_distribution = exam.task_distribution or {}
+        for points_key, count in available.items():
+            try:
+                requested = int(old_distribution.get(points_key, count))
+            except (TypeError, ValueError):
+                requested = count
+            new_distribution[points_key] = min(max(requested, 0), count)
+        if not any(new_distribution.values()):
+            new_distribution = available
+
+    upload.seek(0)
+    with transaction.atomic():
+        exam.questions.filter(is_archived=False).update(is_archived=True)
+        exam.code_tasks.filter(is_archived=False).update(is_archived=True)
+        new_version = exam.content_version + 1
+
+        if exam.exam_type == 'code':
+            for task in code_tasks:
+                code_task = CodeTask.objects.create(
+                    exam=exam,
+                    language=task.get('language', 'python'),
+                    title=task['title'],
+                    title_en=task.get('title_en', ''),
+                    title_ru=task.get('title_ru', ''),
+                    description=task['description'],
+                    description_en=task.get('description_en', ''),
+                    description_ru=task.get('description_ru', ''),
+                    reference_code=task['reference_code'],
+                    points=task['points'],
+                    starter_code=task['starter_code'],
+                    content_version=new_version,
+                )
+                CodeTestCase.objects.bulk_create([
+                    CodeTestCase(task=code_task, input_data=inp, expected_output=out, is_hidden=hidden)
+                    for inp, out, hidden in task['tests']
+                ])
+            exam.task_distribution = new_distribution
+        else:
+            Question.objects.bulk_create([
+                Question(
+                    exam=exam,
+                    created_by=teacher,
+                    question_type=exam.exam_type,
+                    content_version=new_version,
+                    **question,
+                )
+                for question in questions
+            ])
+            exam.task_distribution = {}
+
+        exam.source_file = upload
+        exam.pending_source_file = None
+        exam.content_version = new_version
+        exam.save(update_fields=['source_file', 'pending_source_file', 'task_distribution', 'content_version'])
+
+    new_source_name = exam.source_file.name
+    for old_name in (old_source_name, old_pending_name):
+        if old_name and old_name != new_source_name:
+            exam.source_file.storage.delete(old_name)
 
 def role_login_view(request, allowed_roles, title, subtitle):
     if request.user.is_authenticated:
@@ -230,6 +345,88 @@ def teacher_dashboard(request):
         return redirect('student_dashboard')
 
     exams = Exam.objects.filter(created_by=request.user).order_by('-created_at')
+    now = timezone.now()
+    language_names = {'python': 'Python', 'java': 'Java'}
+    for exam in exams:
+        # If a replacement is waiting for students to re-enter, show the
+        # newest uploaded file in the modal and make that file downloadable.
+        displayed_source_file = exam.pending_source_file or exam.source_file
+        exam.info_source_filename = (
+            displayed_source_file.name.rsplit('/', 1)[-1]
+            if displayed_source_file else 'Original file not stored — upload it again below'
+        )
+        exam.info_pending_file_name = (
+            exam.pending_source_file.name.rsplit('/', 1)[-1]
+            if exam.pending_source_file else ''
+        )
+        exam.info_editable = not exam.sessions.exists() and not exam.results.exists()
+        edit_settings = {
+            'title': exam.title,
+            'start_time': timezone.localtime(exam.start_time).strftime('%Y-%m-%dT%H:%M') if exam.start_time else '',
+            'end_time': timezone.localtime(exam.end_time).strftime('%Y-%m-%dT%H:%M') if exam.end_time else '',
+            'max_warnings': exam.max_warnings,
+            'maximum_score': exam.maximum_score or '',
+            'allowed_languages': exam.allowed_languages or [],
+            'allow_copy_paste': exam.allow_copy_paste,
+            'hide_task_titles': exam.hide_task_titles,
+            'questions_per_student': exam.questions_per_student,
+            'task_distribution': [],
+        }
+        if exam.exam_type == 'code':
+            grouped_points = {}
+            for points in exam.code_tasks.filter(is_archived=False).values_list('points', flat=True):
+                points = float(points)
+                grouped_points[points] = grouped_points.get(points, 0) + 1
+
+            distribution = exam.task_distribution or {}
+            problem_parts = []
+            selected_points_total = 0.0
+            for points, available in sorted(grouped_points.items()):
+                requested = distribution.get(format(points, 'g'), available)
+                try:
+                    requested = max(0, int(requested))
+                except (TypeError, ValueError):
+                    requested = 0
+                selected_count = min(requested, available)
+                if selected_count:
+                    problem_parts.append(f'{format(points, "g")} points × {selected_count}')
+                    selected_points_total += points * selected_count
+                edit_settings['task_distribution'].append({
+                    'key': format(points, 'g'),
+                    'available': available,
+                    'selected': requested,
+                })
+
+            exam.info_problem_limit = ', '.join(problem_parts) or 'No problems selected'
+            maximum_score = exam.maximum_score if exam.maximum_score is not None else selected_points_total
+            edit_settings['maximum_score'] = maximum_score
+            exam.info_maximum_score = f'{maximum_score:.2f}'
+            exam.info_languages = ', '.join(
+                language_names.get(language, language.title())
+                for language in (exam.allowed_languages or [])
+            ) or 'Not set'
+        else:
+            question_points = sorted(
+                (float(points) for points in exam.questions.filter(is_archived=False).values_list('points', flat=True)),
+                reverse=True,
+            )
+            requested = exam.questions_per_student
+            selected_points = question_points[:requested] if requested and requested < len(question_points) else question_points
+            exam.info_problem_limit = f'{len(selected_points)} of {len(question_points)} questions per student'
+            exam.info_maximum_score = f'{sum(selected_points):.2f}'
+            exam.info_languages = 'Not applicable'
+
+        edit_settings['question_count'] = exam.questions.filter(is_archived=False).count()
+        exam.info_edit_settings = json.dumps(edit_settings)
+
+        end_time = exam.scheduled_end_time()
+        if exam.start_time and now < exam.start_time:
+            exam.info_status = 'Upcoming'
+        elif end_time and now >= end_time:
+            exam.info_status = 'Ended'
+        else:
+            exam.info_status = 'Active'
+
     return render(request, 'teacher_dashboard.html', {'exams': exams})
 
 
@@ -270,7 +467,12 @@ def create_exam_view(request):
             questions = []
             code_tasks = []
             errors = []
+            task_distribution = {}
             full_text = ""
+            allowed_languages = []
+            maximum_score = None
+            allow_copy_paste = True
+            hide_task_titles = False
 
             upload = pdf_form.cleaned_data['pdf_file']
             is_excel = upload.name.lower().endswith('.xlsx')
@@ -305,6 +507,41 @@ def create_exam_view(request):
                     for i, task in enumerate(code_tasks, start=1):
                         errors += build_tests(i, task)
 
+                if question_type == 'code' and not errors:
+                    available_by_points = count_tasks_by_points(code_tasks)
+                    requested_total = 0
+                    for points_key in available_by_points:
+                        raw_count = request.POST.get(f'task_count_{points_key}', '').strip()
+                        try:
+                            requested_count = int(raw_count)
+                            if requested_count < 0:
+                                raise ValueError
+                        except (TypeError, ValueError):
+                            errors.append(f'Enter a non-negative whole number for {points_key}-point tasks.')
+                            continue
+                        task_distribution[points_key] = requested_count
+                        requested_total += requested_count
+
+                    if requested_total <= 0:
+                        errors.append('Choose at least one task for each student.')
+                    allowed_languages = [
+                        language
+                        for language in request.POST.getlist('allowed_languages')
+                        if language in LANGUAGES
+                    ]
+
+                    if not allowed_languages:
+                        errors.append('Choose at least one coding language.')
+
+                    try:
+                        maximum_score = float(request.POST.get('maximum_score', ''))
+                        if not math.isfinite(maximum_score) or maximum_score <= 0:
+                            raise ValueError
+                    except (TypeError, ValueError):
+                        errors.append('Enter a maximum score greater than zero.')
+
+                    allow_copy_paste = request.POST.get('allow_copy_paste') == '1'
+                    hide_task_titles = request.POST.get('hide_task_titles') == '1'
                 found = code_tasks if question_type == 'code' else questions
 
                 if not full_text.strip() or (not found and not errors):
@@ -318,6 +555,13 @@ def create_exam_view(request):
                     with transaction.atomic():
                         exam = form.save(commit=False)
                         exam.created_by = request.user
+                        exam.task_distribution = task_distribution
+                        exam.allowed_languages = allowed_languages
+                        exam.maximum_score = maximum_score
+                        exam.allow_copy_paste = allow_copy_paste
+                        exam.hide_task_titles = hide_task_titles
+                        upload.seek(0)
+                        exam.source_file = upload
                         exam.save()
                         form.save_m2m()
 
@@ -363,6 +607,31 @@ def create_exam_view(request):
         'exam_form': form,
         'pdf_form': pdf_form,
     })
+
+
+@login_required
+@require_POST
+def analyze_exam_upload_view(request):
+    if not request.user.is_teacher():
+        return JsonResponse({'errors': ['Only teachers can analyze exam files.']}, status=403)
+
+    upload = request.FILES.get('pdf_file')
+    if not upload or not upload.name.lower().endswith('.xlsx'):
+        return JsonResponse({'errors': ['Choose an .xlsx task file.']}, status=400)
+    if upload.size > 10 * 1024 * 1024:
+        return JsonResponse({'errors': ['The file must not exceed 10 MB.']}, status=400)
+
+    tasks, errors = parse_tasks_excel(upload)
+    if errors:
+        return JsonResponse({'errors': errors}, status=400)
+
+    return JsonResponse({
+    'counts': count_tasks_by_points(tasks),
+    'languages': [
+        {'value': language, 'label': language.title()}
+        for language in LANGUAGES
+    ],
+})
 
 @login_required
 def student_create_view(request):
@@ -587,6 +856,7 @@ def student_dashboard(request):
 
     exams = Exam.objects.filter(groups__students=request.user).distinct()
     exams = [e for e in exams if not e.has_ended()]
+    now = timezone.now()
 
     results = {
         r.exam_id: r
@@ -594,6 +864,7 @@ def student_dashboard(request):
     }
     for exam in exams:
         exam.result = results.get(exam.id)
+        exam.start_is_pending = bool(exam.start_time and now < exam.start_time)
 
     return render(request, 'student_dashboard.html', {
         'exams': exams,
@@ -604,8 +875,174 @@ def student_dashboard(request):
 def delete_exam_view(request, exam_id):
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
     if request.method == 'POST':
+        source_file = exam.source_file
+        pending_source_file = exam.pending_source_file
         exam.delete()
+        if source_file:
+            source_file.delete(save=False)
+        if pending_source_file:
+            pending_source_file.delete(save=False)
     return redirect('teacher_dashboard')
+
+
+@login_required
+def download_exam_source_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    source_file = exam.pending_source_file or exam.source_file
+    if not source_file:
+        raise Http404('No source file is stored for this exam.')
+    filename = source_file.name.rsplit('/', 1)[-1]
+    return FileResponse(source_file.open('rb'), as_attachment=True, filename=filename)
+
+
+@login_required
+@require_POST
+def replace_exam_source_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    form = PDFUploadForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, 'Choose a valid PDF or Excel file (maximum 10 MB).')
+        return redirect('teacher_dashboard')
+
+    upload = form.cleaned_data['pdf_file']
+    is_code_exam = exam.exam_type == 'code'
+    if is_code_exam != upload.name.lower().endswith('.xlsx'):
+        expected = 'Excel (.xlsx)' if is_code_exam else 'PDF'
+        messages.error(request, f'This exam requires a {expected} file.')
+        return redirect('teacher_dashboard')
+
+    questions, code_tasks, errors = parse_exam_source_file(exam, upload)
+    if errors:
+        messages.error(request, 'File was not replaced: ' + ' '.join(errors))
+        return redirect('teacher_dashboard')
+
+    if exam_has_active_sessions(exam):
+        old_pending_name = exam.pending_source_file.name if exam.pending_source_file else None
+        upload.seek(0)
+        exam.pending_source_file = upload
+        exam.save(update_fields=['pending_source_file'])
+        new_pending_name = exam.pending_source_file.name
+        if old_pending_name and old_pending_name != new_pending_name:
+            exam.pending_source_file.storage.delete(old_pending_name)
+        messages.success(
+            request,
+            'The replacement file is queued. Current sessions keep their assigned problems; returning students receive the new problems when they start again.',
+        )
+    else:
+        apply_exam_source_file(exam, request.user, upload, questions, code_tasks)
+        messages.success(request, 'The source file and exam problems were replaced successfully.')
+    return redirect(f'{reverse("teacher_dashboard")}?source_updated={exam.pk}')
+
+
+@login_required
+@require_POST
+def edit_exam_settings_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    if exam.sessions.exists() or exam.results.exists():
+        messages.error(request, 'Exam settings can only be edited before a student starts.')
+        return redirect('teacher_dashboard')
+
+    errors = []
+    title = request.POST.get('title', '').strip()
+    if not title or len(title) > 200:
+        errors.append('Enter an exam name of up to 200 characters.')
+
+    def parse_local_time(field_name, label):
+        raw_value = request.POST.get(field_name, '').strip()
+        if not raw_value:
+            return None
+        value = parse_datetime(raw_value)
+        if value is None:
+            errors.append(f'Enter a valid {label}.')
+            return None
+        if timezone.is_naive(value):
+            value = timezone.make_aware(value, timezone.get_current_timezone())
+        return value
+
+    start_time = parse_local_time('start_time', 'start time')
+    end_time = parse_local_time('end_time', 'end time')
+    if start_time and end_time and end_time <= start_time:
+        errors.append('The end time must be later than the start time.')
+
+    try:
+        max_warnings = int(request.POST.get('max_warnings', ''))
+        if max_warnings < 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        max_warnings = exam.max_warnings
+        errors.append('Warning limit must be a non-negative whole number.')
+
+    if exam.exam_type == 'code':
+        try:
+            maximum_score = float(request.POST.get('maximum_score', ''))
+            if not math.isfinite(maximum_score) or maximum_score <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            maximum_score = exam.maximum_score
+            errors.append('Maximum score must be greater than zero.')
+
+        allowed_languages = [
+            language for language in request.POST.getlist('allowed_languages')
+            if language in LANGUAGES
+        ]
+        if not allowed_languages:
+            errors.append('Select at least one coding language.')
+
+        task_distribution = {}
+        available_by_points = count_tasks_by_points(list(exam.code_tasks.filter(is_archived=False)))
+        for points_key in available_by_points:
+            try:
+                amount = int(request.POST.get(f'task_count_{points_key}', ''))
+                if amount < 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errors.append(f'Enter a non-negative whole number for {points_key}-point problems.')
+                continue
+            task_distribution[points_key] = amount
+        if task_distribution and not any(task_distribution.values()):
+            errors.append('Choose at least one problem for each student.')
+        questions_per_student = exam.questions_per_student
+    else:
+        maximum_score = exam.maximum_score
+        allowed_languages = exam.allowed_languages
+        task_distribution = exam.task_distribution
+        try:
+            questions_per_student = int(request.POST.get('questions_per_student', ''))
+            if questions_per_student <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            questions_per_student = exam.questions_per_student
+            errors.append('Problems per student must be a positive whole number.')
+
+    if errors:
+        messages.error(request, 'Settings were not saved: ' + ' '.join(errors))
+        return redirect(f'{reverse("teacher_dashboard")}?source_updated={exam.pk}')
+
+    with transaction.atomic():
+        exam.title = title
+        exam.start_time = start_time
+        exam.end_time = end_time
+        exam.max_warnings = max_warnings
+        exam.questions_per_student = questions_per_student
+        exam.maximum_score = maximum_score
+        exam.allowed_languages = allowed_languages
+        exam.task_distribution = task_distribution
+        exam.allow_copy_paste = request.POST.get('allow_copy_paste') == '1'
+        exam.hide_task_titles = request.POST.get('hide_task_titles') == '1'
+        exam.save(update_fields=[
+            'title', 'start_time', 'end_time', 'max_warnings', 'questions_per_student',
+            'maximum_score', 'allowed_languages', 'task_distribution', 'allow_copy_paste',
+            'hide_task_titles',
+        ])
+
+    messages.success(request, 'Exam settings updated successfully.')
+    return redirect(f'{reverse("teacher_dashboard")}?source_updated={exam.pk}')
 
 
 @login_required
@@ -677,22 +1114,66 @@ def start_exam_view(request, exam_id):
     session, created = ExamSession.objects.get_or_create(
         student=request.user, exam=exam
     )
-    session.last_seen_at = timezone.now()
-    session.save(update_fields=["last_seen_at"])
 
     if request.method == 'GET' and not created and not exam.allow_reentry:
         return redirect('student_dashboard')
 
- 
-    if created:
-        pool = list(exam.questions.all())
+    if request.method == 'GET' and exam.pending_source_file:
+        pending_file = exam.pending_source_file
+        questions, code_tasks, errors = parse_exam_source_file(exam, pending_file)
+        if not errors:
+            # Imported questions belong to the exam's teacher, even when a
+            # student is the one re-entering and activating the queued file.
+            apply_exam_source_file(exam, exam.created_by, pending_file, questions, code_tasks)
+            exam.refresh_from_db()
+
+    if session.content_version != exam.content_version:
+        if request.method == 'GET':
+            session.questions.clear()
+            session.assigned_code_tasks.clear()
+            session.content_version = exam.content_version
+            session.save(update_fields=['content_version'])
+
+    session.last_seen_at = timezone.now()
+    session.save(update_fields=["last_seen_at"])
+
+    allowed_languages = exam.allowed_languages or list(LANGUAGES)
+    if session.selected_language not in allowed_languages:
+        session.selected_language = allowed_languages[0]
+        session.save(update_fields=["selected_language"])
+
+    if exam.exam_type != 'code' and (created or not session.questions.exists()):
+        pool = list(exam.questions.filter(content_version=exam.content_version, is_archived=False))
         n = exam.questions_per_student
         chosen = random.sample(pool, n) if n and n < len(pool) else pool
         session.questions.set(chosen)
 
        
     if exam.exam_type == 'code':
-        tasks = list(exam.code_tasks.all().order_by('id'))
+        if created or not session.assigned_code_tasks.exists():
+            pool = list(exam.code_tasks.filter(content_version=exam.content_version, is_archived=False))
+            by_points = {}
+            for task in pool:
+                key = format(float(task.points), 'g')
+                by_points.setdefault(key, []).append(task)
+
+            chosen = []
+            distribution = exam.task_distribution or {}
+            for points_key, point_tasks in by_points.items():
+                requested = distribution.get(points_key)
+                if requested is None:
+                    requested = len(point_tasks)
+                try:
+                    requested = max(0, int(requested))
+                except (TypeError, ValueError):
+                    requested = 0
+                chosen.extend(random.sample(point_tasks, min(requested, len(point_tasks))))
+            random.shuffle(chosen)
+            session.assigned_code_tasks.set(chosen)
+
+        tasks = list(session.assigned_code_tasks.all().order_by('id'))
+        for task in tasks:
+            task.max_score = effective_task_max_score(exam, tasks, task)
         subs = {
             s.task_id: s
             for s in CodeSubmission.objects.filter(student=request.user, task__in=tasks)
@@ -703,18 +1184,22 @@ def start_exam_view(request, exam_id):
             total = 0.0
             for task in tasks:
                 code = request.POST.get(f'code_{task.id}', '')
-                passed, count = check_task(task, code)
-                earned = task.points * passed / count if count else 0.0
+                language = request.POST.get(f'language_{task.id}', session.selected_language)
+                if language not in allowed_languages:
+                    language = session.selected_language
+                task_max = effective_task_max_score(exam, tasks, task)
+                passed, count = check_task(task, code, language=language)
+                earned = task_max * passed / count if count else 0.0
                 CodeSubmissionAttempt.objects.create(
                     student=request.user, task=task, code=code,
-                    passed=passed, total=count, score=earned,
+                    language=language, passed=passed, total=count, score=earned,
                 )
                 CodeSubmission.objects.update_or_create(
                     student=request.user, task=task,
-                    defaults={'code': code, 'passed': passed, 'total': count, 'score': earned},
+                    defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
                 )
                 score += earned
-                total += task.points
+                total += task_max
             ExamResult.objects.update_or_create(
                 student=request.user, exam=exam,
                 defaults={'score': score, 'total': total},
@@ -723,10 +1208,21 @@ def start_exam_view(request, exam_id):
 
         for task in tasks:
             task.sub = subs.get(task.id)
-            task.initial_code = task.sub.code if task.sub else task.starter_code
-            task.t_az = task.title
-            task.t_en = task.title_en or task.title
-            task.t_ru = task.title_ru or task.title_en or task.title
+            task.initial_language = task.sub.language if task.sub else session.selected_language
+            if task.sub and task.sub.language == session.selected_language:
+                task.initial_code = task.sub.code
+            elif task.language == session.selected_language:
+                task.initial_code = task.starter_code
+            else:
+                task.initial_code = ''
+            if exam.hide_task_titles:
+                task.t_az = f"Tapşırıq (bal {task.max_score:g})"
+                task.t_en = f"Problem (score {task.max_score:g})"
+                task.t_ru = f"Задача (балл {task.max_score:g})"
+            else:
+                task.t_az = task.title
+                task.t_en = task.title_en or task.title
+                task.t_ru = task.title_ru or task.title_en or task.title
             task.d_az = task.description or task.description_en
             task.d_en = task.description_en or task.description
             task.d_ru = task.description_ru or task.description_en or task.description
@@ -735,6 +1231,8 @@ def start_exam_view(request, exam_id):
             'exam': exam,
             'tasks': tasks,
             'remaining_seconds': exam.remaining_seconds(),
+            'allowed_languages': allowed_languages,
+            'selected_language': session.selected_language,
         })
 
     questions = session.questions.all()
@@ -833,6 +1331,22 @@ def exam_presence_view(request, exam_id):
     session.save(update_fields=['last_seen_at'])
     return JsonResponse({'ok': True})
 
+
+@login_required
+@require_POST
+def exam_exit_view(request, exam_id):
+    if request.user.role != 'student':
+        return JsonResponse({'ok': False}, status=403)
+    session = ExamSession.objects.filter(
+        student=request.user,
+        exam_id=exam_id,
+        exam__groups__students=request.user,
+    ).first()
+    if session:
+        session.last_seen_at = None
+        session.save(update_fields=['last_seen_at'])
+    return JsonResponse({'ok': True})
+
 @login_required
 @require_POST
 def run_code_view(request, exam_id):
@@ -848,6 +1362,18 @@ def run_code_view(request, exam_id):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     if task is None:
         return JsonResponse({'error': 'Task not found.'}, status=404)
+    session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+    language = data.get('language')
+    allowed = exam.allowed_languages or list(LANGUAGES)
+
+    if language not in allowed:
+        return JsonResponse({'error': 'This language is not allowed.'}, status=400)
+
+    if not session.assigned_code_tasks.filter(pk=task.pk).exists():
+        return JsonResponse({'error': 'Task is not assigned to your exam.'}, status=404)
+
+    session.selected_language = language
+    session.save(update_fields=['selected_language'])
     code = data.get('code', '')
     if not isinstance(code, str) or len(code) > 20000:
         return JsonResponse({'error': 'Code is too long.'}, status=400)
@@ -855,7 +1381,7 @@ def run_code_view(request, exam_id):
     results = []
     passed = 0
     for case_no, test in enumerate(visible_tests, 1):
-        output, error = run_code(code, test.input_data, task.language)
+        output, error = run_code(code, test.input_data, language)
         ok = not error and output == test.expected_output.strip()
         passed += int(ok)
         results.append({
@@ -892,24 +1418,36 @@ def submit_task_view(request, exam_id):
     if task is None:
         return JsonResponse({'error': 'Task not found.'}, status=404)
 
+    session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+    if not session.assigned_code_tasks.filter(pk=task.pk).exists():
+        return JsonResponse({'error': 'Task is not assigned to your exam.'}, status=404)
+    language = data.get('language')
+    allowed_languages = exam.allowed_languages or list(LANGUAGES)
+    if language not in allowed_languages:
+        return JsonResponse({'error': 'This language is not allowed.'}, status=400)
+    session.selected_language = language
+    session.save(update_fields=['selected_language'])
+
     code = data.get('code', '')
     if len(code) > 20000:
         return JsonResponse({'error': 'Code is too long.'}, status=400)
 
-    passed, count = check_task(task, code)
-    earned = task.points * passed / count if count else 0.0
+    assigned_tasks = list(session.assigned_code_tasks.all())
+    task_max = effective_task_max_score(exam, assigned_tasks, task)
+    passed, count = check_task(task, code, language=language)
+    earned = task_max * passed / count if count else 0.0
 
-    CodeSubmissionAttempt.objects.create(student=request.user, task=task, code=code, passed=passed, total=count, score=earned)
+    CodeSubmissionAttempt.objects.create(student=request.user, task=task, code=code, language=language, passed=passed, total=count, score=earned)
     CodeSubmission.objects.update_or_create(
         student=request.user, task=task,
-        defaults={'code': code, 'passed': passed, 'total': count, 'score': earned},
+        defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
     )
     ExamEvent.objects.create(
     student=request.user, exam=exam, kind='submit_task',
     task_number=task_number(exam, task), passed=passed, total=count,
-    score=earned, max_score=task.points,
+    score=earned, max_score=task_max,
     )
-    return JsonResponse({'task_id': task.id, 'accepted': bool(count and passed == count), 'score': round(earned, 2), 'max': task.points})
+    return JsonResponse({'task_id': task.id, 'accepted': bool(count and passed == count), 'score': round(earned, 2), 'max': round(task_max, 2)})
 
 @login_required
 @require_POST
@@ -1223,6 +1761,8 @@ def exam_violation_view(request, exam_id):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     if kind not in VIOLATION_KINDS:
         return JsonResponse({'error': 'Invalid event type.'}, status=400)
+    if kind == 'paste' and exam.allow_copy_paste:
+        return JsonResponse({'ignored': True})
 
     # 3 saniyə ərzində təkrarlananları (blur + tab dəyişmə eyni anda) bir say
     last = Violation.objects.filter(student=request.user, exam=exam).order_by('-created_at').first()
@@ -1318,6 +1858,35 @@ def teacher_live_feed_view(request):
 
     return JsonResponse({'now': now.isoformat(), 'events': events, 'active': active})
 
+@login_required
+@require_POST
+def select_code_language_view(request, exam_id):
+    if request.user.role != 'student':
+        return JsonResponse({'error': 'Not allowed.'}, status=403)
+
+    exam = get_object_or_404(
+        Exam,
+        id=exam_id,
+        exam_type='code',
+        groups__students=request.user,
+    )
+    session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+
+    try:
+        data = json.loads(request.body)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Invalid request.'}, status=400)
+
+    language = data.get('language')
+    allowed = exam.allowed_languages or list(LANGUAGES)
+
+    if language not in allowed:
+        return JsonResponse({'error': 'This language is not allowed.'}, status=400)
+
+    session.selected_language = language
+    session.save(update_fields=['selected_language'])
+    return JsonResponse({'ok': True})
+
 def task_number(exam, task):
-    ids = list(exam.code_tasks.order_by('id').values_list('id', flat=True))
+    ids = list(exam.code_tasks.filter(content_version=task.content_version).order_by('id').values_list('id', flat=True))
     return ids.index(task.id) + 1

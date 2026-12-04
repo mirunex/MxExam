@@ -15,8 +15,8 @@ class ExamResult(models.Model):
         related_name="results",
         verbose_name="Exam",
     )
-    score = models.IntegerField(verbose_name="Score")
-    total = models.IntegerField(verbose_name="Total")
+    score = models.FloatField(verbose_name="Score")
+    total = models.FloatField(verbose_name="Total")
     submitted_at = models.DateTimeField(
         auto_now_add=True, verbose_name="Submitted at"
     )

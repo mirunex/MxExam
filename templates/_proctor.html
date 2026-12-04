@@ -12,9 +12,14 @@
   const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
   const url = "{% url 'exam_violation' exam.id %}";
   const presenceUrl = "{% url 'exam_presence' exam.id %}";
+  const exitUrl = "{% url 'exam_exit' exam.id %}";
   async function heartbeat() { try { await fetch(presenceUrl, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' } }); } catch (e) {} }
   heartbeat();
   setInterval(heartbeat, 15000);
+  window.addEventListener('pagehide', function () {
+    const payload = new URLSearchParams({ csrfmiddlewaretoken: csrf });
+    navigator.sendBeacon(exitUrl, payload);
+  });
   const toast = document.getElementById('pg-toast');
   const warnEl = document.getElementById('warnCount');
   const startedAt = Date.now();
@@ -63,9 +68,11 @@
   window.addEventListener('blur', function () {
     report('window_blur', 'Left the exam window');
   });
+  {% if not exam.allow_copy_paste %}
   document.addEventListener('paste', function () {
     report('paste', 'Paste detected');
   });
+  {% endif %}
   
 })();
 </script>

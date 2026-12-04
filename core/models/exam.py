@@ -22,6 +22,24 @@ class Exam(models.Model):
     duration_minutes = models.IntegerField(default=60, verbose_name="Duration (minutes)")
     max_warnings = models.IntegerField(default=3, verbose_name="Maximum warning limit")
     questions_per_student = models.PositiveIntegerField(default=10, verbose_name="Questions per student")
+    task_distribution = models.JSONField(default=dict, blank=True, verbose_name="Code task distribution by score")
+    content_version = models.PositiveIntegerField(default=1, verbose_name="Active exam content version")
+    allowed_languages = models.JSONField(default=list, blank=True, verbose_name="Allowed coding languages")
+    maximum_score = models.FloatField(null=True, blank=True, verbose_name="Maximum exam score")
+    allow_copy_paste = models.BooleanField(default=True, verbose_name="Allow copy and paste")
+    hide_task_titles = models.BooleanField(default=False, verbose_name="Hide task titles")
+    source_file = models.FileField(
+        upload_to="exam_files/",
+        null=True,
+        blank=True,
+        verbose_name="Original question file",
+    )
+    pending_source_file = models.FileField(
+        upload_to="exam_files/pending/",
+        null=True,
+        blank=True,
+        verbose_name="Pending replacement question file",
+    )
     start_time = models.DateTimeField(null=True, blank=True, verbose_name="Start time")
     end_time = models.DateTimeField(null=True, blank=True, verbose_name="End time")
     groups = models.ManyToManyField('core.Group', related_name='exams', blank=True, verbose_name="Groups")
