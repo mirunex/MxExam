@@ -252,7 +252,21 @@
     .exam-group-selected { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.65rem; }
     .exam-group-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px solid rgba(196, 181, 253, 0.2); border-radius: 999px; background: rgba(139, 92, 246, 0.14); color: #e5dcf7; font-size: 0.76rem; }
     .exam-group-chip button { border: 0; padding: 0; background: none; color: #c4b5fd; line-height: 1; cursor: pointer; }
-    #code-exam-options[hidden], #task-distribution[hidden] { display: none !important; }
+    #code-exam-options[hidden], #task-distribution[hidden], #task-template-actions[hidden] { display:none !important; }
+    .exam-template-picker { position:relative; display:inline-block; }
+    .exam-template-picker > summary { list-style:none; cursor:pointer; padding:.55rem .8rem; border:1px solid rgba(196,181,253,.28); border-radius:10px; color:#e9ddff; background:rgba(139,92,246,.12); }
+    .exam-template-picker > summary::-webkit-details-marker { display:none; }
+    .exam-template-picker__menu { position:absolute; z-index:30; top:calc(100% + 6px); left:0; min-width:190px; padding:6px; border:1px solid rgba(196,181,253,.28); border-radius:12px; background:#17152b; box-shadow:0 14px 35px #0007; }
+    .exam-template-picker__menu button, .exam-template-picker__menu a { display:block; width:100%; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:#eee8ff; text-align:left; text-decoration:none; }
+    .exam-template-picker__menu button:hover, .exam-template-picker__menu a:hover { background:rgba(255,255,255,.09); }
+    .group-roster-section { padding:12px; border:1px solid rgba(196,181,253,.18); border-radius:12px; background:rgba(255,255,255,.035); }
+    .group-roster-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 14px; max-height:45vh; overflow:auto; }
+    .group-roster-option { display:flex; align-items:center; gap:9px; padding:8px; border-radius:8px; color:#f8fafc; cursor:pointer; }
+    .group-roster-option:hover { background:rgba(255,255,255,.06); }
+    .group-roster-option[hidden] { display:none; }
+    .task-template-preview { min-width:1800px; }
+    .task-template-preview th { position:sticky; top:0; z-index:1; background:#302044 !important; color:#fff !important; }
+    .task-template-preview td { min-width:130px; max-width:270px; white-space:pre-wrap; vertical-align:top; }
     @media (max-width: 575.98px) {
         .exam-group-picker__toolbar { flex-wrap: wrap; }
         .exam-group-picker__search { flex-basis: 100%; }
@@ -319,7 +333,16 @@
 </div>
 
 <div id="code-exam-options" class="card bg-dark border-secondary p-3 mb-3" hidden>
-  <h5 class="mb-3">Coding exam settings</h5>
+  <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+    <h5 class="mb-0">Coding exam settings</h5>
+    <details class="exam-template-picker" id="task-template-actions" hidden>
+      <summary>Excel template</summary>
+      <div class="exam-template-picker__menu">
+        <button type="button" data-bs-toggle="modal" data-bs-target="#taskTemplateModal">Preview template</button>
+        <a href="{% url 'download_code_task_template' %}">Download template</a>
+      </div>
+    </details>
+  </div>
   <div class="row g-3">
     <div class="col-md-6">
         <label class="form-label small text-white-50">Maximum exam score</label>
@@ -391,6 +414,8 @@
                 </div>
             </details>
             <div class="exam-group-selected" id="exam-group-selected" aria-live="polite"></div>
+            <div id="allowed-student-inputs"></div>
+            <div class="small text-white-50 mt-2">Select a group to choose which students can see this exam.</div>
             <div class="text-danger small">{{ exam_form.groups.errors }}</div>
         </div>
 
@@ -413,6 +438,24 @@
             <a href="{% url 'teacher_dashboard' %}" class="btn btn-outline-light rounded-pill px-4">Cancel</a>
         </div>
     </form>
+</div>
+
+<div class="modal fade" id="groupStudentsModal" tabindex="-1" aria-labelledby="groupStudentsTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content bg-dark text-white border-secondary">
+    <div class="modal-header border-secondary"><div><h5 class="modal-title fw-bold" id="groupStudentsTitle">Students who can take the exam</h5><p class="small text-white-50 mb-0">Checked students will see the exam. Uncheck anyone who should not take it.</p></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div class="d-flex flex-wrap gap-2 mb-3"><input id="group-student-search" class="form-control" type="search" placeholder="Search name or username" style="max-width:360px"><button id="group-students-select-all" type="button" class="btn btn-sm btn-outline-light rounded-pill">Select all</button><button id="group-students-clear" type="button" class="btn btn-sm btn-outline-light rounded-pill">Clear all</button></div><div id="group-student-roster" class="d-grid gap-3" aria-live="polite"><p class="text-white-50 mb-0">Loading students…</p></div><div id="group-student-error" class="text-danger small mt-3" role="alert"></div></div>
+    <div class="modal-footer border-secondary"><span class="small text-white-50 me-auto" id="group-student-count">0 selected</span><button type="button" class="btn-glass-gradient px-4 py-2" data-bs-dismiss="modal">Done</button></div>
+  </div></div>
+</div>
+<div class="modal fade" id="taskTemplateModal" tabindex="-1" aria-labelledby="taskTemplateTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl"><div class="modal-content bg-dark text-white border-secondary">
+    <div class="modal-header border-secondary"><div><h5 class="modal-title fw-bold" id="taskTemplateTitle">Code task Excel template</h5><p class="small text-white-50 mb-0">Required columns are marked with *. Enter one task per row.</p></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div class="table-responsive rounded-3 border border-secondary"><table class="table table-sm table-dark table-bordered task-template-preview mb-0">
+      <thead><tr><th>№</th><th>Dil *</th><th>Bal *</th><th>Növ *</th><th>Başlıq (az) *</th><th>Başlıq (en)</th><th>Başlıq (ru)</th><th>Təsvir (az) *</th><th>Təsvir (en) (ixtiyari)</th><th>Təsvir (ru) (ixtiyari)</th><th>Başlanğıc kod (ixtiyari)</th><th>Düzgün kod *</th><th>Nümunə giriş *</th><th>Nümunə çıxış</th><th>Gizli test 1 giriş</th><th>Gizli test 1 çıxış</th><th>Gizli test 2 giriş</th><th>Gizli test 2 çıxış</th><th>Gizli test 3 giriş</th><th>Gizli test 3 çıxış</th><th>Giriş generatoru</th></tr></thead>
+      <tbody><tr><td>1</td><td>python</td><td>3</td><td>stdin</td><td>Cüt ədədlərin sayı</td><td>Count even numbers</td><td>Количество чётных чисел</td><td>Siyahıdakı cüt ədədlərin sayını çap edin.</td><td>Print how many numbers in the list are even.</td><td>Выведите количество чётных чисел.</td><td>Boş qala bilər</td><td>Həll kodunu bura yazın</td><td>5<br>1 2 3 4 5</td><td>2</td><td>4<br>2 7 8 9</td><td>2</td><td>1<br>6</td><td>1</td><td>Boş qala bilər</td><td>Boş qala bilər</td><td>Boş qala bilər</td></tr></tbody>
+    </table></div><p class="small text-white-50 mt-3 mb-0">Required: language (python/java), points, type (stdin/class), Azerbaijani title and description, reference solution, and sample input. Add at least one hidden test or a generator.</p></div>
+    <div class="modal-footer border-secondary"><a href="{% url 'download_code_task_template' %}" class="btn-glass-gradient px-4 py-2">Download Excel template</a><button type="button" class="btn btn-outline-light rounded-pill px-4" data-bs-dismiss="modal">Close</button></div>
+  </div></div>
 </div>
 {% endblock %}
 
@@ -458,6 +501,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const fileInput = form && form.querySelector('input[name="pdf_file"]');
     const oldCountRow = document.getElementById('questions-per-student-row');
     const codeOptions = document.getElementById('code-exam-options');
+    const templateActions = document.getElementById('task-template-actions');
     const distribution = document.getElementById('task-distribution');
     const fields = document.getElementById('task-distribution-fields');
     const status = document.getElementById('task-analysis-status');
@@ -473,6 +517,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const isCode = typeInput.value === 'code';
         if (oldCountRow) oldCountRow.hidden = isCode;
         codeOptions.hidden = !isCode;
+        if (templateActions) templateActions.hidden = !isCode;
         codeOptions.querySelectorAll('input, select, textarea').forEach(function (input) {
             input.disabled = !isCode;
         });
@@ -564,77 +609,146 @@ languageFields.replaceChildren();
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const options = document.getElementById('exam-group-options');
-    if (!options) return;
-
+    const form = document.querySelector('form[enctype="multipart/form-data"]');
+    if (!options || !form) return;
     const picker = document.querySelector('.exam-group-picker');
     const search = document.getElementById('exam-group-search');
     const count = document.getElementById('exam-group-count');
     const chips = document.getElementById('exam-group-selected');
     const empty = document.getElementById('exam-group-empty');
+    const hiddenInputs = document.getElementById('allowed-student-inputs');
+    const roster = document.getElementById('group-student-roster');
+    const rosterModalElement = document.getElementById('groupStudentsModal');
+    const rosterModal = bootstrap.Modal.getOrCreateInstance(rosterModalElement);
     const checkboxes = Array.from(options.querySelectorAll('input[type="checkbox"]'));
+    const allowedByGroup = new Map();
+    const cachedGroups = new Map();
+    const getSelectedGroupIds = () => checkboxes.filter(input => input.checked).map(input => input.value);
 
     function getOption(input) {
         const label = input.closest('label');
         return label ? label.parentElement : input.parentElement;
     }
-
     function getLabel(input) {
         const label = input.closest('label');
         return label ? label.textContent.trim() : input.value;
     }
-
+    function syncAllowedInputs() {
+        hiddenInputs.replaceChildren();
+        const activeIds = new Set(getSelectedGroupIds());
+        const allowed = new Set();
+        activeIds.forEach(groupId => (allowedByGroup.get(groupId) || new Set()).forEach(id => allowed.add(String(id))));
+        allowed.forEach(id => {
+            const input = document.createElement('input');
+            input.type = 'hidden'; input.name = 'allowed_student_ids'; input.value = id;
+            hiddenInputs.append(input);
+        });
+        document.getElementById('group-student-count').textContent = allowed.size + ' selected';
+    }
     function updatePicker() {
-        const selected = checkboxes.filter(function (input) { return input.checked; });
+        const selected = checkboxes.filter(input => input.checked);
         count.textContent = String(selected.length) + ' selected';
         chips.replaceChildren();
-
-        selected.forEach(function (input) {
-            const chip = document.createElement('span');
-            chip.className = 'exam-group-chip';
+        selected.forEach(input => {
+            const chip = document.createElement('span'); chip.className = 'exam-group-chip';
             chip.append(document.createTextNode(getLabel(input)));
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.textContent = '×';
+            const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×';
             remove.setAttribute('aria-label', 'Remove ' + getLabel(input));
-            remove.addEventListener('click', function () {
-                input.checked = false;
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            });
-            chip.append(remove);
-            chips.append(chip);
+            remove.addEventListener('click', () => { input.checked = false; input.dispatchEvent(new Event('change', {bubbles:true})); });
+            chip.append(remove); chips.append(chip);
         });
     }
-
     function filterOptions() {
-        const query = search.value.trim().toLocaleLowerCase();
-        let visible = 0;
-        checkboxes.forEach(function (input) {
-            const option = getOption(input);
-            const matches = getLabel(input).toLocaleLowerCase().includes(query);
-            option.hidden = !matches;
-            if (matches) visible += 1;
-        });
+        const query = search.value.trim().toLocaleLowerCase(); let visible = 0;
+        checkboxes.forEach(input => { const option=getOption(input); const match=getLabel(input).toLocaleLowerCase().includes(query); option.hidden=!match; if(match) visible++; });
         empty.hidden = visible > 0;
     }
-
-    options.addEventListener('change', updatePicker);
-    search.addEventListener('input', filterOptions);
-    document.getElementById('exam-group-select-visible').addEventListener('click', function () {
-        checkboxes.forEach(function (input) {
-            if (!getOption(input).hidden) input.checked = true;
+    function setStudentSelection(studentId, checked) {
+        const id = String(studentId);
+        roster.querySelectorAll('.group-roster-option input[data-student-id]').forEach(box => {
+            if (box.dataset.studentId === id) box.checked = checked;
         });
+        allowedByGroup.forEach((allowed, groupId) => {
+            const group = cachedGroups.get(groupId);
+            if (!group || !group.students.some(student => String(student.id) === id)) return;
+            if (checked) allowed.add(id); else allowed.delete(id);
+        });
+        syncAllowedInputs();
+    }
+    function renderRoster(groups) {
+        roster.replaceChildren();
+        groups.forEach(group => {
+            const section=document.createElement('section'); section.className='group-roster-section';
+            const heading=document.createElement('h6'); heading.className='fw-bold mb-2'; heading.textContent=group.name+' · '+group.students.length+' students';
+            const list=document.createElement('div'); list.className='group-roster-list';
+            const allowed=allowedByGroup.get(String(group.id));
+            group.students.forEach(student => {
+                const label=document.createElement('label'); label.className='group-roster-option';
+                label.dataset.search=(student.name+' '+student.username).toLocaleLowerCase();
+                const input=document.createElement('input'); input.type='checkbox'; input.checked=allowed.has(String(student.id)); input.dataset.studentId=String(student.id);
+                input.addEventListener('change', () => setStudentSelection(student.id, input.checked));
+                const text=document.createElement('span'); text.textContent=student.name+' ('+student.username+')';
+                label.append(input,text); list.append(label);
+            });
+            if(!group.students.length){const notice=document.createElement('p');notice.className='text-white-50 small mb-0';notice.textContent='No students in this group.';section.append(heading,notice);}
+            else section.append(heading,list);
+            roster.append(section);
+        });
+        syncAllowedInputs();
+    }
+    async function openRoster() {
+        const ids=getSelectedGroupIds();
+        syncAllowedInputs();
+        if(!ids.length) return;
+        document.getElementById('group-student-error').textContent='';
+        roster.replaceChildren(Object.assign(document.createElement('p'),{className:'text-white-50 mb-0',textContent:'Loading students…'}));
+        const url=new URL("{% url 'exam_group_students' %}",window.location.origin);
+        ids.forEach(id=>url.searchParams.append('group_id',id));
+        try {
+            const response=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest'}});
+            const result=await response.json();
+            if(!response.ok) throw new Error(result.error||'Could not load students.');
+            result.groups.forEach(group=>{
+                const id=String(group.id); cachedGroups.set(id,group);
+                if(!allowedByGroup.has(id)) allowedByGroup.set(id,new Set(group.students.map(student=>String(student.id))));
+            });
+            renderRoster(result.groups); rosterModal.show();
+        } catch(error) {
+            document.getElementById('group-student-error').textContent=error.message;
+            rosterModal.show();
+        }
+    }
+    options.addEventListener('change',event=>{
         updatePicker();
+        if(event.target.matches('input[type="checkbox"]') && event.target.checked) openRoster();
+        else syncAllowedInputs();
     });
-    document.getElementById('exam-group-clear').addEventListener('click', function () {
-        checkboxes.forEach(function (input) { input.checked = false; });
-        updatePicker();
+    search.addEventListener('input',filterOptions);
+    document.getElementById('exam-group-select-visible').addEventListener('click',()=>{
+        checkboxes.forEach(input=>{if(!getOption(input).hidden) input.checked=true;}); updatePicker(); openRoster();
     });
-    picker.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') picker.open = false;
+    document.getElementById('exam-group-clear').addEventListener('click',()=>{
+        checkboxes.forEach(input=>{input.checked=false;}); updatePicker(); syncAllowedInputs();
     });
-
-    updatePicker();
-    filterOptions();
+    document.getElementById('group-students-select-all').addEventListener('click',()=>{
+        roster.querySelectorAll('.group-roster-option input').forEach(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
+    });
+    document.getElementById('group-students-clear').addEventListener('click',()=>{
+        roster.querySelectorAll('.group-roster-option input').forEach(box=>{box.checked=false;box.dispatchEvent(new Event('change'));});
+    });
+    document.getElementById('group-student-search').addEventListener('input',event=>{
+        const query=event.target.value.trim().toLocaleLowerCase();
+        roster.querySelectorAll('.group-roster-option').forEach(label=>{label.hidden=!label.dataset.search.includes(query);});
+    });
+    form.addEventListener('submit',event=>{
+        const ids=getSelectedGroupIds();
+        if(ids.some(id=>!allowedByGroup.has(id))){event.preventDefault();openRoster();}
+        else if(ids.length && !hiddenInputs.querySelector('input[name="allowed_student_ids"]')){
+            event.preventDefault();document.getElementById('group-student-error').textContent='At least one student must be selected.';openRoster();
+        }
+    });
+    picker.addEventListener('keydown',event=>{if(event.key==='Escape') picker.open=false;});
+    updatePicker(); filterOptions(); syncAllowedInputs();
 });
 </script>
 {% endblock %}

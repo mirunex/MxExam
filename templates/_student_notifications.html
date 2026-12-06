@@ -1,0 +1,85 @@
+<style>
+  #mx-student-toast{position:fixed;top:18px;left:18px;z-index:10000;width:min(390px,calc(100vw - 36px));padding:13px 16px;border:1px solid rgba(196,181,253,.35);border-left:4px solid #a78bfa;border-radius:13px;background:rgba(20,21,41,.97);color:#f8fafc;box-shadow:0 14px 40px rgba(0,0,0,.42);opacity:0;transform:translateY(-10px);pointer-events:none;transition:opacity .2s,transform .2s}
+  #mx-student-toast.visible{opacity:1;transform:translateY(0)}
+  #mx-student-toast.warn{border-left-color:#fbbf24}#mx-student-toast.bad{border-left-color:#f87171}#mx-student-toast.ok{border-left-color:#34d399}
+  #mx-student-toast small{display:block;margin-top:4px;color:#aab1c4;font-size:11px}
+  #mx-exam-blocked{display:none;position:sticky;top:10px;z-index:80;margin:0 0 14px;padding:12px 15px;border:1px solid rgba(248,113,113,.48);border-radius:12px;background:rgba(127,29,29,.9);color:#fee2e2;font-weight:650}
+  #mx-exam-blocked.visible{display:block}
+</style>
+<div id="mx-student-toast" role="status" aria-live="polite"></div>
+<div id="mx-exam-blocked" role="alert">Warning limit reached. Your exam is paused until your teacher resets your warnings. Keep this page open.</div>
+<script>
+(function(){
+  const toast=document.getElementById('mx-student-toast');
+  const blockedNotice=document.getElementById('mx-exam-blocked');
+  let toastTimer=null;
+  window.mxStudentNotify=function(text,kind){
+    if(!text)return;
+    if(toast){
+      toast.replaceChildren(document.createTextNode(text));
+      const stamp=document.createElement('small');
+      stamp.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      toast.appendChild(stamp);
+      toast.className='visible '+(kind||'');
+      clearTimeout(toastTimer);
+      toastTimer=setTimeout(()=>toast.classList.remove('visible'),5500);
+    }
+    const panel=document.getElementById('notes');
+    if(panel){
+      const item=document.createElement('li');
+      item.className=kind||'';
+      item.appendChild(document.createTextNode(text));
+      const time=document.createElement('small');
+      time.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      item.appendChild(time);
+      panel.prepend(item);
+      while(panel.children.length>80)panel.lastElementChild.remove();
+    }
+  };
+
+  let isBlocked=false;
+  function setBlocked(value,fromReset){
+    value=!!value;
+    const changed=value!==isBlocked;
+    isBlocked=value;
+    if(blockedNotice)blockedNotice.classList.toggle('visible',isBlocked);
+    const form=document.getElementById('examForm');
+    if(form){
+      const controls=new Set([
+        ...form.querySelectorAll('input:not([type="hidden"]),textarea,select,button'),
+        ...document.querySelectorAll('[form="examForm"]')
+      ]);
+      controls.forEach(control=>{
+        if(control.id==='mxSiteLanguage')return;
+        if(isBlocked){
+          if(control.dataset.warningLockOriginal===undefined)control.dataset.warningLockOriginal=String(control.disabled);
+          control.disabled=true;
+        }else if(control.dataset.warningLockOriginal!==undefined){
+          control.disabled=control.dataset.warningLockOriginal==='true';
+          delete control.dataset.warningLockOriginal;
+        }
+      });
+      if(!form.dataset.warningGuard){
+        form.addEventListener('submit',event=>{
+          if(isBlocked){
+            event.preventDefault();
+            window.mxStudentNotify('Your teacher must reset warnings before you can continue.','bad');
+            return;
+          }
+          if(typeof syncActiveTaskIds==='function')syncActiveTaskIds();
+        });
+        form.dataset.warningGuard='true';
+      }
+    }
+    if(changed){
+      window.mxStudentNotify(isBlocked?'Warning limit reached. Your exam is paused; keep this page open.':(fromReset?'Your teacher reset your warnings. You can continue the exam.':'Exam access is paused until warnings are reset.'),isBlocked?'bad':'ok');
+    }
+  }
+  window.mxSetExamBlocked=setBlocked;
+  window.mxExamIsBlocked=function(){return isBlocked;};
+  document.addEventListener('DOMContentLoaded',function(){
+    const form=document.getElementById('examForm');
+    setBlocked(!!(form&&form.dataset.warningBlocked==='true'),false);
+  });
+})();
+</script>

@@ -3,12 +3,14 @@
 <html lang="en" data-theme="dark" data-project="mxexam">
 <head>
     <meta charset="UTF-8">
+    <link rel="stylesheet" href="{% static 'css/site-language.css' %}">
     <title>MxExam</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
 </head>
 <body class="mx-body">
+    <div class="exam-language-slot">{% include 'includes/site_language_picker.html' %}</div>
     <h1>Welcome to MxExam</h1>
     <p>Hello, {{ name }}!</p>
 </body>

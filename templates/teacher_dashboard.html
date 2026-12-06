@@ -90,6 +90,7 @@
     .exam-edit-modal .form-control { color: #f8fafc; border-color: rgba(255,255,255,.18); background: rgba(255,255,255,.07); }
     .exam-edit-modal .form-control:focus { border-color: #a78bfa; box-shadow: 0 0 0 .2rem rgba(139,92,246,.2); }
     .exam-edit-label { display:block; margin-bottom:6px; color:#a5b4fc; font-size:.82rem; font-weight:600; }
+    .teacher-notice[data-kind="blocked"] { border-color:rgba(248,113,113,.42);background:rgba(127,29,29,.19); }
     @media (max-width: 575.98px) {
         .exam-info-grid { grid-template-columns: 1fr; }
         .exam-info-item--wide { grid-column: auto; }
@@ -124,7 +125,9 @@
                         <th>Type</th>
                         <th>Start</th>
                         <th>End</th>
-                        <th>Question count</th>
+                        <th>Duration</th>
+                        <th>Problems per student</th>
+                        <th>Status</th>
                         <th class="text-end">Actions</th>
                     </tr>
                 </thead>
@@ -135,7 +138,9 @@
                         <td>{{ exam.get_exam_type_display }}</td>
                         <td>{{ exam.start_time|date:"d.m.Y H:i"|default:"—" }}</td>
                         <td>{{ exam.scheduled_end_time|date:"d.m.Y H:i"|default:"—" }}</td>
-                        <td>{{ exam.questions_per_student }}</td>
+                        <td>{{ exam.info_duration }}</td>
+                        <td>{{ exam.exam_question_count }}</td>
+                        <td><span class="exam-info-status is-{{ exam.info_status|lower }}">{{ exam.info_status }}</span></td>
                     <td class="text-end">
                         <div class="dropdown">
                             <button type="button" class="exam-actions-toggle" data-actions-menu="examActionsMenu{{ exam.id }}" aria-haspopup="true" aria-expanded="false" aria-controls="examActionsMenu{{ exam.id }}" aria-label="Actions for {{ exam.title }}" title="Actions">
@@ -162,6 +167,7 @@
                                     data-file-url="{% if exam.source_file or exam.pending_source_file %}{% url 'download_exam_source' exam.id %}{% endif %}"
                                     data-pending-file-name="{{ exam.info_pending_file_name }}"
                                     data-editable="{% if exam.info_editable %}true{% else %}false{% endif %}"
+                                    data-end-editable="{% if exam.info_end_editable %}true{% else %}false{% endif %}"
                                     data-edit-url="{% url 'edit_exam_settings' exam.id %}"
                                     data-edit-settings="{{ exam.info_edit_settings }}"
                                     data-upload-url="{% url 'replace_exam_source' exam.id %}"
@@ -169,6 +175,18 @@
                                     <span class="me-2" aria-hidden="true">ⓘ</span>Info
                                 </button>
                                 <div class="dropdown-divider border-secondary my-1"></div>
+                                {% if exam.info_status == 'Upcoming' %}
+                                <form action="{% url 'start_exam_now' exam.id %}" method="post" onsubmit="return confirm('Start this exam now? Its existing duration will be preserved.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item text-success w-100"><span class="me-2" aria-hidden="true">▶</span>Start now</button>
+                                </form>
+                                {% endif %}
+                                {% if exam.info_status != 'Ended' %}
+                                <form action="{% url 'end_exam_now' exam.id %}" method="post" onsubmit="return confirm('End this exam now? Students will no longer be able to continue.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item text-warning w-100"><span class="me-2" aria-hidden="true">■</span>End now</button>
+                                </form>
+                                {% endif %}
                                 <a href="{% url 'exam_results' exam.id %}" class="dropdown-item">
                                     <span class="me-2" aria-hidden="true">◉</span>Results
                                 </a>
@@ -246,6 +264,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <form class="modal-content" id="examEditForm" method="post">
             {% csrf_token %}
+            <input type="hidden" name="edit_mode" id="editMode" value="full">
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title fw-bold" id="examEditModalTitle">Edit exam</h5>
@@ -428,17 +447,31 @@
             download.hidden = true;
         }
 
-        editButton.disabled = data.editable !== 'true';
-        editButton.title = editButton.disabled ? 'Editing is locked after the first student starts.' : 'Edit exam settings';
-        document.getElementById('examInfoEditNote').textContent = editButton.disabled
-            ? 'Editing locks after the first student starts.'
-            : 'Settings can be edited until the first student starts.';
+        const mayEditEndTime = data.endEditable === 'true';
+        editButton.disabled = data.editable !== 'true' && !mayEditEndTime;
+        editButton.title = editButton.disabled ? 'Settings are locked.' : 'Edit exam settings';
+        document.getElementById('examInfoEditNote').textContent = data.editable === 'true'
+            ? 'Settings can be edited until the first student starts.'
+            : (mayEditEndTime ? 'After the first student starts, only end time can be edited.' : 'Settings are locked.');
     });
 
     function populateEditForm(trigger) {
         const data = trigger.dataset;
         const settings = JSON.parse(data.editSettings || '{}');
         editForm.action = data.editUrl;
+        const endTimeOnly = data.editable !== 'true' && data.endEditable === 'true';
+        document.getElementById('editMode').value = endTimeOnly ? 'end_time_only' : 'full';
+        editForm.querySelectorAll('[name]').forEach((field) => {
+            if (!['csrfmiddlewaretoken', 'edit_mode', 'end_time'].includes(field.name)) {
+                field.disabled = endTimeOnly;
+            }
+        });
+        document.getElementById('editExamEnd').disabled = false;
+        document.getElementById('examEditModalTitle').textContent = endTimeOnly ? 'Edit exam end time' : 'Edit exam';
+        document.querySelector('#examEditModal .exam-info-subtitle').textContent = endTimeOnly
+            ? 'A student has started. Only the end time can be changed.'
+            : 'Update exam settings before students start.';
+        editForm.querySelector('[type="submit"]').textContent = endTimeOnly ? 'Save end time' : 'Save changes';
         document.getElementById('editExamTitle').value = settings.title || '';
         document.getElementById('editExamStart').value = settings.start_time || '';
         document.getElementById('editExamEnd').value = settings.end_time || '';
@@ -484,6 +517,9 @@
             col.append(label, input);
             distribution.append(col);
         });
+        editForm.querySelectorAll('[name]').forEach((field) => {
+            if (!['csrfmiddlewaretoken', 'edit_mode', 'end_time'].includes(field.name)) field.disabled = endTimeOnly;
+        });
     }
 
     editButton.addEventListener('click', () => {
@@ -517,10 +553,9 @@
     let cursor = '';
     let firstLoad = true;
     let history = [];
-
     const labels = {
         entered: 'Exam started', warning: 'Integrity alert', submitted: 'Exam submitted',
-        run: 'Code checked', task: 'Code submitted'
+        run: 'Code checked', task: 'Code submitted', blocked: 'Student blocked'
     };
     const relativeTime = (value) => {
         const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));

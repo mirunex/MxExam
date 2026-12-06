@@ -5,6 +5,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{% static 'css/site-language.css' %}">
 <title>{{ exam.title }} — MxExam</title>
 <style>
   :root{
@@ -134,6 +135,7 @@
   ul.notes li.warn{border-left-color:var(--warn)}
   ul.notes li.bad{border-left-color:var(--bad)}
   ul.notes small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+  ul.notes{max-height:360px;min-height:100px;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(167,139,250,.5) transparent}
   .btn{border:0;color:#fff;font-weight:600;font-size:15px;padding:12px 24px;border-radius:12px;cursor:pointer;font-family:inherit}
   .btn.finish{background:rgba(239,68,68,.25);border:1px solid rgba(239,68,68,.6)}
   .btn.run{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
@@ -184,6 +186,18 @@
   .res.ok{border-color:var(--ok)} .res.bad{border-color:var(--bad)}
   .res h4{margin:0;font-size:14px}
   .res.ok h4{color:var(--ok)} .res.bad h4{color:var(--bad)}
+  .res .case-status{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+  .res .verdict{padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(248,113,113,.14);color:#fecaca}
+  .res.ok .verdict{background:rgba(52,211,153,.12);color:#a7f3d0}
+  .case-io{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .case-io__item{min-width:0;padding:9px 10px;border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(255,255,255,.035)}
+  .case-io__label{display:block;margin-bottom:5px;color:var(--mut);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .case-io pre,.case-error{max-height:300px;min-height:30px;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#e2e8f0;font:12px/1.5 Consolas,"Courier New",monospace}
+  .case-error-wrap{margin-top:10px;padding:11px;border:1px solid rgba(248,113,113,.27);border-radius:10px;background:rgba(127,29,29,.17)}
+  .case-error-title{display:block;margin-bottom:7px;color:#fca5a5;font-size:11px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+  .case-error{color:#fee2e2}
+  .case-diagnostic-note{margin-top:7px;color:#fcd34d;font-size:11px}
+  @media(max-width:760px){.case-io{grid-template-columns:1fr}}
   .info{color:var(--mut);font-size:14px}
   .actions{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:18px}
   .hint{color:var(--mut);font-size:13px;margin-left:8px}
@@ -200,13 +214,16 @@
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
 </head>
 <body class="mx-body">
-<form id="examForm" method="post">
+{% include '_student_notifications.html' %}
+<form id="examForm" method="post" data-warning-blocked="{{ warning_blocked|yesno:'true,false' }}">
   {% csrf_token %}
+  <input type="hidden" name="active_task_ids" id="activeTaskIds" value="">
   <div class="page">
     <header class="card topbar">
       <div class="brand">MxExam</div>
       <div class="sep"></div>
       <div class="ttl">{{ exam.title }}</div>
+      {% include 'includes/site_language_picker.html' %}
     </header>
   </div>
 
@@ -226,7 +243,7 @@
         <div class="row"><span class="k">Name</span><span class="v">{{ request.user.get_full_name|default:request.user.username }}</span></div>
         <div class="row ok"><span class="k">Score</span><span><b id="totalScore">0</b> / <span id="maxScore2">0</span></span></div>
         <div class="row ok"><span class="k">Solved</span><b id="solvedCount">0 / {{ tasks|length }}</b></div>
-        <div class="row warnrow"><span class="k">Warnings</span><b id="warnCount">0</b></div>
+        <div class="row warnrow"><span class="k">Warnings</span><b id="warnCount">{{ warning_count }} / {{ warning_limit }}</b></div>
       </section>
 
       <section class="card pnl">
@@ -238,7 +255,7 @@
         {% for task in tasks %}
           <li class="st-item" id="st{{ task.id }}" data-id="{{ task.id }}"
               data-points="{{ task.max_score|stringformat:'f' }}"
-              data-score="{% if task.sub %}{{ task.sub.score|stringformat:'f' }}{% endif %}">
+              data-score="">
             <span>{{ forloop.counter }}. {{ task.t_en|truncatechars:30 }}</span>
             <span class="badge">—</span>
           </li>
@@ -357,9 +374,18 @@
   const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
 
   let current = null;
+  const activeTaskIds = new Set();
+  function syncActiveTaskIds() {
+    const field = document.getElementById('activeTaskIds');
+    if (field) field.value = Array.from(activeTaskIds).join(',');
+  }
 
   /* ---------- Notifications ---------- */
   function notify(text, kind) {
+    if (window.mxStudentNotify) {
+      window.mxStudentNotify(text, kind);
+      return;
+    }
     const li = document.createElement('li');
     if (kind) li.className = kind;
     const now = new Date();
@@ -559,6 +585,12 @@
     });
     refreshDD();
   }
+  document.addEventListener('mxexam:language-change', function (event) {
+    if (['en', 'az', 'ru'].includes(event.detail.language)) {
+      uiLang = event.detail.language;
+      applyLang();
+    }
+  });
   function setTaskLang(l) {
     taskLang = l === 'java' ? 'java' : 'python';
     const name = taskLang === 'java' ? 'Java' : 'Python';
@@ -754,9 +786,58 @@
     list.forEach(function (r, i) {
       const box = document.createElement('div');
       box.className = 'res ' + (r.ok ? 'ok' : 'bad');
+      const status = document.createElement('div');
+      status.className = 'case-status';
       const h = document.createElement('h4');
-      h.textContent = 'Test case ' + (r.case || i + 1) + ': ' + (r.verdict || (r.ok ? 'Accepted' : 'Wrong Answer'));
-      box.appendChild(h);
+      h.textContent = 'Test case ' + (r.case || i + 1);
+      const verdict = document.createElement('span');
+      verdict.className = 'verdict';
+      verdict.textContent = r.verdict || (r.ok ? 'Accepted' : 'Wrong answer');
+      status.append(h, verdict);
+      box.appendChild(status);
+
+      const io = document.createElement('div');
+      io.className = 'case-io';
+      [
+        ['Input', r.input],
+        ['Expected output', r.expected_output],
+        ['Your output', r.actual_output]
+      ].forEach(function (entry) {
+        const item = document.createElement('div');
+        item.className = 'case-io__item';
+        const label = document.createElement('span');
+        label.className = 'case-io__label';
+        label.textContent = entry[0];
+        const value = document.createElement('pre');
+        value.textContent = entry[1] === undefined ? 'Not returned by the server' : (entry[1] === '' ? '(empty)' : String(entry[1]));
+        item.append(label, value);
+        io.appendChild(item);
+      });
+      box.appendChild(io);
+
+      if (r.error) {
+        const errorWrap = document.createElement('div');
+        errorWrap.className = 'case-error-wrap';
+        const errorTitle = document.createElement('span');
+        errorTitle.className = 'case-error-title';
+        errorTitle.textContent = 'Full compiler / runtime error';
+        const diagnostic = document.createElement('pre');
+        diagnostic.className = 'case-error';
+        diagnostic.textContent = r.error;
+        errorWrap.append(errorTitle, diagnostic);
+        if (r.diagnostic_truncated) {
+          const note = document.createElement('div');
+          note.className = 'case-diagnostic-note';
+          note.textContent = 'The diagnostic was very long and has been shortened.';
+          errorWrap.appendChild(note);
+        }
+        box.appendChild(errorWrap);
+      } else if (!r.ok && r.verdict && r.verdict !== 'Wrong answer') {
+        const note = document.createElement('div');
+        note.className = 'case-error-wrap';
+        note.textContent = 'The server did not include the full compiler message. Restart the Django server and hard-refresh this page.';
+        box.appendChild(note);
+      }
       results.appendChild(box);
     });
   }
@@ -874,6 +955,7 @@ languageSelect.addEventListener('change', async function () {
     });
 
     editor.addEventListener('input', refresh);
+    editor.addEventListener('input', function () { if (current) activeTaskIds.add(String(current)); });
     editor.addEventListener('keyup', ensureCaretVisible);
     editor.addEventListener('click', ensureCaretVisible);
     editor.addEventListener('keydown', onKeydown);
@@ -917,6 +999,8 @@ languageSelect.addEventListener('change', async function () {
     submitBtn.addEventListener('click', async function () {
       saveCurrent();
       const id = current;
+      if (id) activeTaskIds.add(String(id));
+      syncActiveTaskIds();
       const num = select.selectedIndex + 1;
       submitBtn.disabled = true;
       info('Checking your submission...');
@@ -971,16 +1055,20 @@ languageSelect.addEventListener('change', async function () {
 
   const t = setInterval(function () {
     left--;
+    if (left < 0) left = 0;
     render();
     if (left <= 0) {
-      clearInterval(t);
       saveCurrent();
+      syncActiveTaskIds();
+      if (window.mxExamIsBlocked && window.mxExamIsBlocked()) return;
+      clearInterval(t);
       form.submit();
     }
   }, 1000);
 
   form.addEventListener('submit', function (e) {
     saveCurrent();
+    syncActiveTaskIds();
     if (left > 0 && !confirm('Are you sure you want to finish the exam? Unsubmitted tasks will be graded using their current code.')) {
       e.preventDefault();
     }

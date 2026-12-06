@@ -62,13 +62,16 @@ def _run_python(code, input_data):
             )
         except subprocess.TimeoutExpired:
             return "", "Time limit exceeded"
-    return r.stdout.strip(), r.stderr.strip()
+    # Keep useful traceback lines and line numbers, but do not expose the
+    # temporary server directory in the student's diagnostics.
+    stderr = r.stderr.replace(str(file), "solution.py").strip()
+    return r.stdout.strip(), stderr
 
 
 def _clean_java_error(text, tmp):
     text = text.replace(str(tmp) + os.sep, '').replace(str(tmp), '')
     lines = [ln for ln in text.splitlines() if not ln.startswith('Picked up ')]
-    return "\n".join(lines).strip()[:2000]
+    return "\n".join(lines).strip()
 
 
 def _run_java(code, input_data):

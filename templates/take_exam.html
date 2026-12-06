@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{% static 'css/site-language.css' %}">
 <title>{{ exam.title }} — MxExam</title>
 <style>
   :root{
@@ -38,6 +39,10 @@
   .warn{display:flex;justify-content:space-between;padding:10px 12px;border-radius:12px;margin-bottom:16px;
         background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:14px}
   .warn b{color:var(--warn)}
+  ul.notes{list-style:none;margin:0;padding:0;max-height:360px;min-height:95px;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(167,139,250,.5) transparent}
+  ul.notes li{font-size:13px;padding:9px 10px;margin-bottom:6px;border-radius:8px;line-height:1.4;background:rgba(255,255,255,.05);border-left:3px solid var(--p2)}
+  ul.notes li.warn{border-left-color:var(--warn)}ul.notes li.bad{border-left-color:#f87171}ul.notes li.ok{border-left-color:var(--ok)}
+  ul.notes small{display:block;color:var(--mut);font-size:11px;margin-top:3px}
   .finish{width:100%;border:0;color:#fff;font-weight:600;font-size:15px;padding:13px;border-radius:13px;cursor:pointer;
           background:linear-gradient(135deg,var(--p1),var(--p2));box-shadow:0 8px 22px rgba(168,85,247,.35)}
   .finish:hover{transform:translateY(-2px)}
@@ -71,6 +76,7 @@
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
 </head>
 <body class="mx-body">
+{% include '_student_notifications.html' %}
 <div class="layout">
 
   <aside class="side card">
@@ -98,7 +104,8 @@
       {% endfor %}
     </div>
 
-    <div class="warn"><span>Warnings</span><b id="warnCount">0</b></div>
+  <div class="warn"><span>Warnings</span><b id="warnCount">{{ warning_count }} / {{ warning_limit }}</b></div>
+    <section class="card" style="padding:14px;margin:0 0 15px"><h3 style="margin:0 0 10px;font-size:15px">Notifications</h3><ul class="notes" id="notes"></ul></section>
 
     {% if questions %}
       <button type="submit" form="examForm" class="finish">Finish exam</button>
@@ -107,12 +114,13 @@
 
   <main>
     <section class="head card">
+      <div class="exam-language-slot">{% include 'includes/site_language_picker.html' %}</div>
       <small>ACTIVE EXAM</small>
       <h1>{{ exam.title }}</h1>
       <p>{{ exam.description|default:"Read each exam question carefully." }}</p>
     </section>
 
-    <form id="examForm" method="post" data-total-questions="{{ questions|length }}">
+    <form id="examForm" method="post" data-total-questions="{{ questions|length }}" data-warning-blocked="{{ warning_blocked|yesno:'true,false' }}">
       {% csrf_token %}
       {% for question in questions %}
         <section class="q card" id="q{{ question.id }}">
@@ -172,6 +180,10 @@
     i.addEventListener('change', updateProgress);
   });
 
+  function notify(text, kind) {
+    if (window.mxStudentNotify) window.mxStudentNotify(text, kind);
+  }
+
   let left = Number("{{ remaining_seconds }}");
   const timerEl = document.getElementById('timer');
   const timerBox = document.getElementById('timerBox');
@@ -186,11 +198,14 @@
 
   const t = setInterval(function () {
     left--;
+    if (left < 0) left = 0;
     render();
     if (left <= 0) {
+      if (window.mxExamIsBlocked && window.mxExamIsBlocked()) return;
       clearInterval(t);
       form.submit();
     }
+    if (left === 300) notify('5 minutes remaining.', 'warn');
   }, 1000);
 
   form.addEventListener('submit', function (e) {

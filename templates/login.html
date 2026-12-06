@@ -4,16 +4,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{% static 'css/site-language.css' %}">
     <title>{{ login_title }} — MxExam</title>
-    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'images/mxexam-logo.svg' %}">
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
     <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
     <link rel="stylesheet" href="{% static 'css/login.css' %}">
 </head>
 <body class="mx-body mx-login-page">
     <main class="mx-login-layout">
+        {% include 'includes/site_language_picker.html' %}
         <section class="mx-login-card" aria-labelledby="login-title">
             <header class="mx-login-card__header">
+                <img class="mx-login-card__logo" src="{% static 'images/mxexam-logo.svg' %}" alt="MxExam logo">
                 <h1 id="login-title">{{ login_title }}</h1>
                 <p>{{ login_subtitle }}</p>
             </header>

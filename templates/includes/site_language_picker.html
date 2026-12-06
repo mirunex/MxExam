@@ -1,0 +1,11 @@
+{% load static %}
+<div class="mx-site-language" role="group" aria-label="Site language selector">
+    <span aria-hidden="true">◎</span>
+    <label class="visually-hidden" for="mxSiteLanguage">Site language</label>
+    <select id="mxSiteLanguage" aria-label="Site language">
+        <option value="az">AZ</option>
+        <option value="en">EN</option>
+        <option value="ru">RU</option>
+    </select>
+</div>
+<script src="{% static 'js/site-language.js' %}" defer></script>

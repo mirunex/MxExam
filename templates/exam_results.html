@@ -1,7 +1,140 @@
 {% extends 'teacher_base.html' %}
 {% block title %}Exam results{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4"><div><h4 class="fw-bold mb-1">{{ exam.title }}: Results</h4><p class="text-white-50 mb-0">All assigned students · live status and exam activity</p></div><a href="{% url 'teacher_dashboard' %}" class="btn btn-outline-light rounded-pill px-4">← Exams</a></div>
-<div class="glass-panel p-4"><div class="table-responsive"><table class="table table-dark table-borderless align-middle mb-0" style="--bs-table-bg:transparent"><thead><tr class="text-white-50 small"><th>#</th><th>Student</th><th>Status</th><th>Started</th><th>Last login</th><th>Warnings</th><th>Code submissions</th><th>Score</th><th>Submitted</th><th></th></tr></thead><tbody>
-{% for student in results %}<tr><td>{{ forloop.counter }}</td><td class="fw-semibold">{{ student.get_full_name|default:student.username }}</td><td>{% if student.is_online %}<span class="text-success">● Online</span>{% elif student.exam_session %}<span class="text-white-50">Offline</span>{% else %}<span class="text-white-50">Not started</span>{% endif %}</td><td>{{ student.exam_session.started_at|date:"M d, Y H:i"|default:"—" }}</td><td>{{ student.last_login|date:"M d, Y H:i"|default:"—" }}</td><td>{{ student.violation_count }}</td><td>{{ student.submission_count }}</td><td>{% if student.exam_result %}{{ student.exam_result.score }} / {{ student.exam_result.total }}{% else %}—{% endif %}</td><td>{{ student.exam_result.submitted_at|date:"M d, Y H:i"|default:"—" }}</td><td class="text-end text-nowrap"><a href="{% url 'teacher_student_detail' exam.id student.id %}" class="btn btn-sm btn-outline-light rounded-pill">Details</a>{% if student.exam_result %}<form method="post" action="{% url 'reset_result' exam.id student.id %}" class="d-inline" onsubmit="return confirm('Reset this student’s exam result and allow them to retake the exam?');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger rounded-pill">Reset</button></form> <a href="{% url 'grade_written' exam.id student.id %}" class="btn btn-sm btn-outline-light rounded-pill">Review</a>{% endif %}</td></tr>{% empty %}<tr><td colspan="10" class="text-center text-white-50 py-5">No students are assigned to this exam.</td></tr>{% endfor %}
-</tbody></table></div></div>{% endblock %}
+<style>
+    .results-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:20px}
+    .results-stat{min-width:0;padding:17px 18px;border:1px solid rgba(196,181,253,.2);border-radius:16px;background:linear-gradient(145deg,rgba(139,92,246,.13),rgba(255,255,255,.035))}
+    .results-stat__label{display:block;color:#a5b4c8;font-size:.72rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+    .results-stat__value{display:block;margin-top:8px;color:#f8fafc;font-size:1.55rem;font-weight:750;line-height:1.1}
+    .results-stat__hint{display:block;margin-top:5px;color:#8b95a8;font-size:.75rem}
+    .results-toolbar{display:flex;justify-content:flex-end;margin:-5px 0 16px}
+    .results-export{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(167,139,250,.48);border-radius:999px;padding:10px 17px;background:linear-gradient(110deg,#7139dc,#4f46e5);color:#fff;text-decoration:none;font-weight:650;box-shadow:0 8px 24px rgba(79,70,229,.2);transition:transform .18s,filter .18s}
+    .results-export:hover{color:#fff;filter:brightness(1.12);transform:translateY(-1px)}
+    .student-actions{position:relative;text-align:right;white-space:nowrap}
+    .student-menu-toggle{width:38px;height:38px;border:1px solid rgba(196,181,253,.25);border-radius:12px;background:rgba(139,92,246,.12);color:#e9ddff;font-size:1.5rem;line-height:1;cursor:pointer}
+    .student-menu-toggle:hover,.student-menu-toggle[aria-expanded=true]{background:rgba(139,92,246,.3);border-color:rgba(196,181,253,.6)}
+    .student-menu{position:fixed;z-index:1200;width:218px;padding:7px;border:1px solid rgba(196,181,253,.25);border-radius:14px;background:#19182d;box-shadow:0 18px 55px rgba(0,0,0,.48);text-align:left}
+    .student-menu[hidden]{display:none}
+    .student-menu a,.student-menu button{display:block;width:100%;padding:9px 11px;border:0;border-radius:9px;background:transparent;color:#e7e5f4;text-align:left;text-decoration:none;font-size:.88rem}
+    .student-menu a:hover,.student-menu button:hover{background:rgba(139,92,246,.18);color:#fff}
+    .student-menu .menu-danger{color:#fca5a5}.student-menu .menu-warning{color:#fcd34d}
+    .student-menu form{margin:0}
+    .student-history-dialog{width:min(760px,calc(100vw - 28px));max-height:min(82vh,850px);padding:0;overflow:hidden;border:1px solid rgba(196,181,253,.25);border-radius:22px;background:#141529;color:#f8fafc;box-shadow:0 30px 100px rgba(0,0,0,.62)}
+    .student-history-dialog::backdrop{background:rgba(4,5,15,.76);backdrop-filter:blur(6px)}
+    .history-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:22px 25px;border-bottom:1px solid rgba(255,255,255,.09);background:linear-gradient(120deg,rgba(124,58,237,.19),rgba(59,130,246,.08))}
+    .history-dialog-head h3{margin:0;font-size:1.12rem;font-weight:750}.history-dialog-head p{margin:5px 0 0;color:#a7abc1;font-size:.86rem}
+    .history-dialog-close{width:34px;height:34px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);color:#d6d3e4;font-size:1.25rem}
+    .history-dialog-body{max-height:calc(82vh - 92px);overflow:auto;padding:16px 25px 24px}
+    .history-entry{position:relative;margin-left:7px;padding:0 0 19px 22px;border-left:1px solid rgba(167,139,250,.3)}
+    .history-entry:before{position:absolute;top:5px;left:-5px;width:9px;height:9px;border-radius:50%;background:#a78bfa;box-shadow:0 0 0 4px rgba(167,139,250,.12);content:""}
+    .history-entry:last-child{padding-bottom:0;border-left-color:transparent}
+    .history-entry__title{color:#f2efff;font-weight:650;overflow-wrap:anywhere}.history-entry__meta{margin-top:4px;color:#9ca3b8;font-size:.78rem}
+    .history-entry__content{max-height:240px;margin-top:9px;padding:12px;overflow:auto;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#0b0e1c;color:#dbe4f0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem}
+    .history-empty{padding:28px 10px;color:#9299ad;text-align:center}
+    .student-status{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:.78rem;font-weight:750;white-space:nowrap}
+    .student-status:before{width:7px;height:7px;border-radius:50%;background:currentColor;content:""}
+    .student-status.is-active{background:rgba(52,211,153,.13);color:#6ee7b7}
+    .student-status.is-blocked{background:rgba(248,113,113,.14);color:#fca5a5}
+    @media(max-width:1100px){.results-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:700px){.results-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.history-dialog-head{padding:18px}.history-dialog-body{padding:14px 18px 20px}}
+    @media(max-width:420px){.results-stat-grid{gap:8px}.results-stat{padding:13px}.results-stat__value{font-size:1.25rem}}
+</style>
+<div class="d-flex justify-content-between align-items-center gap-3 mb-4">
+    <div><h4 class="fw-bold mb-1">{{ exam.title }}: Results</h4><p class="text-white-50 mb-0">Student participation, scores and histories</p></div>
+    <a href="{% url 'teacher_dashboard' %}" class="btn btn-outline-light rounded-pill px-4">← Exams</a>
+</div>
+
+<section class="results-stat-grid" aria-label="Exam statistics">
+    <article class="results-stat"><span class="results-stat__label">Total students</span><span class="results-stat__value">{{ stats.total_students }}</span><span class="results-stat__hint">Assigned to this exam</span></article>
+    <article class="results-stat"><span class="results-stat__label">Participated</span><span class="results-stat__value">{{ stats.participants }}</span><span class="results-stat__hint">Started the exam</span></article>
+    <article class="results-stat"><span class="results-stat__label">Average score</span><span class="results-stat__value">{{ stats.average_score }}</span><span class="results-stat__hint">Submitted exams</span></article>
+    <article class="results-stat"><span class="results-stat__label">Maximum score</span><span class="results-stat__value">{{ stats.maximum_score }}</span><span class="results-stat__hint">Highest result</span></article>
+    <article class="results-stat"><span class="results-stat__label">Minimum score</span><span class="results-stat__value">{{ stats.minimum_score }}</span><span class="results-stat__hint">Lowest result</span></article>
+</section>
+<div class="results-toolbar"><a class="results-export" href="{% url 'export_exam_results' exam.id %}" download>⇩ <span>Download Excel results</span></a></div>
+
+<div class="glass-panel p-3 p-md-4"><div class="table-responsive"><table class="table table-dark table-borderless align-middle mb-0" style="--bs-table-bg:transparent">
+<thead><tr class="text-white-50 small"><th>#</th><th>Student</th><th>Status</th><th>Started</th><th>Last login</th><th>Warnings</th><th>Submissions</th><th>Score</th><th>Submitted</th><th class="text-end">Actions</th></tr></thead>
+<tbody>
+{% for student in results %}
+<tr>
+    <td>{{ forloop.counter }}</td><td class="fw-semibold">{{ student.get_full_name|default:student.username }}</td>
+    <td>{% if student.warning_blocked %}<span class="student-status is-blocked">Blocked</span>{% else %}<span class="student-status is-active">Active</span>{% endif %}</td>
+    <td>{{ student.exam_session.started_at|date:"M d, Y H:i"|default:"—" }}</td><td>{{ student.last_login|date:"M d, Y H:i"|default:"—" }}</td>
+    <td><span class="badge rounded-pill text-bg-secondary">{{ student.violation_count }}</span></td><td>{{ student.submission_count }}</td>
+    <td>{% if student.exam_result %}{{ student.exam_result.score|floatformat:2 }} / {{ student.exam_result.total|floatformat:2 }}{% else %}—{% endif %}</td>
+    <td>{{ student.exam_result.submitted_at|date:"M d, Y H:i"|default:"—" }}</td>
+    <td class="student-actions">
+        <button class="student-menu-toggle" type="button" aria-label="{{ student.get_full_name|default:student.username }} actions" aria-expanded="false" data-student-menu="menu-{{ student.id }}">⋮</button>
+        <div class="student-menu" id="menu-{{ student.id }}" hidden>
+            <button type="button" data-open-history="activity-{{ student.id }}">◷ &nbsp; Activity history</button>
+            <button type="button" data-open-history="submissions-{{ student.id }}">▤ &nbsp; Submission history</button>
+            <form method="post" action="{% url 'reset_student_warnings' exam.id student.id %}" onsubmit="return confirm('Reset warnings for this student?');">{% csrf_token %}<button class="menu-warning">↻ &nbsp; Reset warnings</button></form>
+            <a href="{% url 'teacher_student_detail' exam.id student.id %}">◉ &nbsp; Student details</a>
+            {% if student.exam_result %}<a href="{% url 'grade_written' exam.id student.id %}">✎ &nbsp; Review result</a><form method="post" action="{% url 'reset_result' exam.id student.id %}" onsubmit="return confirm('Reset this student’s exam result and allow them to retake the exam?');">{% csrf_token %}<button class="menu-danger">⟲ &nbsp; Reset result</button></form>{% endif %}
+        </div>
+    </td>
+</tr>
+{% empty %}<tr><td colspan="10" class="text-center text-white-50 py-5">No students are assigned to this exam.</td></tr>{% endfor %}
+</tbody></table></div></div>
+
+{% for student in results %}
+<dialog class="student-history-dialog" id="activity-{{ student.id }}">
+    <header class="history-dialog-head"><div><h3>Activity history</h3><p>{{ student.get_full_name|default:student.username }} · {{ student.activity_history|length }} events</p></div><button class="history-dialog-close" type="button" aria-label="Close" data-close-history>×</button></header>
+    <div class="history-dialog-body">{% for item in student.activity_history %}<article class="history-entry"><div class="history-entry__title">{{ item.description }}</div><div class="history-entry__meta">{{ item.date|date:"M d, Y · H:i:s" }}</div></article>{% empty %}<div class="history-empty">No activity has been recorded yet.</div>{% endfor %}</div>
+</dialog>
+<dialog class="student-history-dialog" id="submissions-{{ student.id }}">
+    <header class="history-dialog-head"><div><h3>Submission history</h3><p>{{ student.get_full_name|default:student.username }} · {{ student.submission_history|length }} submissions</p></div><button class="history-dialog-close" type="button" aria-label="Close" data-close-history>×</button></header>
+    <div class="history-dialog-body">{% for item in student.submission_history %}<article class="history-entry"><div class="history-entry__title">{{ item.title }}</div><div class="history-entry__meta">{{ item.date|date:"M d, Y · H:i:s"|default:"Time not recorded" }} · {{ item.summary }}</div>{% if item.content %}<pre class="history-entry__content">{{ item.content }}</pre>{% endif %}</article>{% empty %}<div class="history-empty">No submissions have been recorded yet.</div>{% endfor %}</div>
+</dialog>
+{% endfor %}
+<script>
+(() => {
+    let openMenu = null;
+    const closeMenu = () => {
+        if (!openMenu) return;
+        openMenu.menu.hidden = true;
+        openMenu.button.setAttribute('aria-expanded', 'false');
+        openMenu = null;
+    };
+    document.querySelectorAll('[data-student-menu]').forEach(button => {
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            const menu = document.getElementById(button.dataset.studentMenu);
+            if (openMenu?.menu === menu) return closeMenu();
+            closeMenu();
+            // Move the popup outside the responsive table so overflow cannot clip it.
+            document.body.appendChild(menu);
+            menu.hidden = false;
+            button.setAttribute('aria-expanded', 'true');
+            const rect = button.getBoundingClientRect();
+            const width = menu.offsetWidth;
+            const height = menu.offsetHeight;
+            menu.style.left = `${Math.max(8, Math.min(rect.right - width, innerWidth - width - 8))}px`;
+            menu.style.top = `${Math.max(8, Math.min(rect.bottom + 6, innerHeight - height - 8))}px`;
+            openMenu = {menu, button};
+        });
+    });
+    document.addEventListener('click', event => {
+        if (openMenu && !openMenu.menu.contains(event.target)
+            && !event.target.closest('[data-student-menu]')) closeMenu();
+    });
+    window.addEventListener('resize', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    document.querySelectorAll('[data-open-history]').forEach(button => {
+        button.addEventListener('click', () => {
+            closeMenu();
+            document.getElementById(button.dataset.openHistory)?.showModal();
+        });
+    });
+    document.querySelectorAll('[data-close-history]').forEach(button => {
+        button.addEventListener('click', () => button.closest('dialog').close());
+    });
+    document.querySelectorAll('.student-history-dialog').forEach(dialog => {
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
+    });
+})();
+</script>
+{% endblock %}

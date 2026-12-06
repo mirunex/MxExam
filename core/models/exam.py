@@ -43,6 +43,8 @@ class Exam(models.Model):
     start_time = models.DateTimeField(null=True, blank=True, verbose_name="Start time")
     end_time = models.DateTimeField(null=True, blank=True, verbose_name="End time")
     groups = models.ManyToManyField('core.Group', related_name='exams', blank=True, verbose_name="Groups")
+    restrict_to_selected_students = models.BooleanField(default=False, verbose_name="Restrict exam to selected students")
+    allowed_students = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="allowed_exams", blank=True, verbose_name="Allowed students")
     created_at = models.DateTimeField(auto_now_add=True)
     allow_reentry = models.BooleanField(default=True, verbose_name="Allow re-entry")
     def scheduled_end_time(self):

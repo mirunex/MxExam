@@ -1,4 +1,5 @@
 import random
+from collections import defaultdict
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -19,12 +20,12 @@ from core.code_import import parse_code_tasks
 from core.code_runner import run_python
 from core.models import CodeTask, CodeTestCase
 import json
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
 from core.code_runner import check_task
 from core.models import CodeSubmission, CodeSubmissionAttempt
 from core.excel_import import parse_students_excel
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from core.models import Violation
 from datetime import timedelta
@@ -34,6 +35,11 @@ from core.code_runner import run_code, LANGUAGES
 from core.excel_tasks import parse_tasks_excel, count_tasks_by_points
 from core.task_build import build_tests
 import math
+import re
+from io import BytesIO
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 
 User = get_user_model()
 
@@ -46,6 +52,7 @@ def effective_task_max_score(exam, selected_tasks, task):
 
 
 ACTIVE_SESSION_GRACE = timedelta(seconds=45)
+VIOLATION_KINDS = {'tab_hidden', 'window_blur', 'paste'}
 
 
 def exam_has_active_sessions(exam, now=None):
@@ -54,6 +61,29 @@ def exam_has_active_sessions(exam, now=None):
         exam=exam,
         last_seen_at__gte=now - ACTIVE_SESSION_GRACE,
     ).exists()
+
+
+def current_warning_count(student, exam, session=None):
+    session = session or ExamSession.objects.filter(student=student, exam=exam).first()
+    warnings = Violation.objects.filter(student=student, exam=exam)
+    if session and session.warning_reset_at:
+        warnings = warnings.filter(created_at__gt=session.warning_reset_at)
+    return warnings.count()
+
+
+def warning_limit(exam):
+    return max(1, int(exam.max_warnings or 3))
+
+
+def student_is_warning_blocked(student, exam, session=None):
+    session = session or ExamSession.objects.filter(student=student, exam=exam).first()
+    return bool(session and current_warning_count(student, exam, session) >= warning_limit(exam))
+
+
+def student_accessible_exams(student):
+    return Exam.objects.filter(groups__students=student).filter(
+        Q(restrict_to_selected_students=False) | Q(allowed_students=student)
+    ).distinct()
 
 
 def parse_exam_source_file(exam, upload):
@@ -348,6 +378,18 @@ def teacher_dashboard(request):
     now = timezone.now()
     language_names = {'python': 'Python', 'java': 'Java'}
     for exam in exams:
+        exam.exam_question_count = 0
+        if exam.start_time and exam.end_time:
+            duration_minutes = max(0, int((exam.end_time - exam.start_time).total_seconds() // 60))
+        else:
+            duration_minutes = exam.duration_minutes
+        duration_hours, duration_remainder = divmod(duration_minutes, 60)
+        if duration_hours and duration_remainder:
+            exam.info_duration = f'{duration_hours}h {duration_remainder}m'
+        elif duration_hours:
+            exam.info_duration = f'{duration_hours}h'
+        else:
+            exam.info_duration = f'{duration_remainder} min'
         # If a replacement is waiting for students to re-enter, show the
         # newest uploaded file in the modal and make that file downloadable.
         displayed_source_file = exam.pending_source_file or exam.source_file
@@ -360,6 +402,7 @@ def teacher_dashboard(request):
             if exam.pending_source_file else ''
         )
         exam.info_editable = not exam.sessions.exists() and not exam.results.exists()
+        exam.info_end_editable = exam.sessions.exists()
         edit_settings = {
             'title': exam.title,
             'start_time': timezone.localtime(exam.start_time).strftime('%Y-%m-%dT%H:%M') if exam.start_time else '',
@@ -374,7 +417,7 @@ def teacher_dashboard(request):
         }
         if exam.exam_type == 'code':
             grouped_points = {}
-            for points in exam.code_tasks.filter(is_archived=False).values_list('points', flat=True):
+            for points in exam.code_tasks.filter(content_version=exam.content_version, is_archived=False).values_list('points', flat=True):
                 points = float(points)
                 grouped_points[points] = grouped_points.get(points, 0) + 1
 
@@ -388,6 +431,7 @@ def teacher_dashboard(request):
                 except (TypeError, ValueError):
                     requested = 0
                 selected_count = min(requested, available)
+                exam.exam_question_count += selected_count
                 if selected_count:
                     problem_parts.append(f'{format(points, "g")} points × {selected_count}')
                     selected_points_total += points * selected_count
@@ -407,16 +451,17 @@ def teacher_dashboard(request):
             ) or 'Not set'
         else:
             question_points = sorted(
-                (float(points) for points in exam.questions.filter(is_archived=False).values_list('points', flat=True)),
+                (float(points) for points in exam.questions.filter(content_version=exam.content_version, is_archived=False).values_list('points', flat=True)),
                 reverse=True,
             )
             requested = exam.questions_per_student
             selected_points = question_points[:requested] if requested and requested < len(question_points) else question_points
+            exam.exam_question_count = len(selected_points)
             exam.info_problem_limit = f'{len(selected_points)} of {len(question_points)} questions per student'
             exam.info_maximum_score = f'{sum(selected_points):.2f}'
             exam.info_languages = 'Not applicable'
 
-        edit_settings['question_count'] = exam.questions.filter(is_archived=False).count()
+        edit_settings['question_count'] = exam.questions.filter(content_version=exam.content_version, is_archived=False).count()
         exam.info_edit_settings = json.dumps(edit_settings)
 
         end_time = exam.scheduled_end_time()
@@ -450,6 +495,96 @@ def superadmin_dashboard(request):
     return render(request, 'superadmin_dashboard.html', context)
 
 @login_required
+@login_required
+def exam_group_students_view(request):
+    if not request.user.is_teacher():
+        return JsonResponse({'error': 'Only teachers can view group students.'}, status=403)
+    raw_ids = request.GET.getlist('group_id')
+    try:
+        group_ids = {int(value) for value in raw_ids}
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Invalid group selection.'}, status=400)
+    groups = list(
+        Group.objects.filter(
+            id__in=group_ids,
+            institution=request.user.institution,
+        ).prefetch_related('students').order_by('name')
+    )
+    if len(groups) != len(group_ids):
+        return JsonResponse({'error': 'One or more groups are not available.'}, status=404)
+    return JsonResponse({'groups': [
+        {
+            'id': group.id,
+            'name': group.name,
+            'students': [
+                {
+                    'id': student.id,
+                    'name': student.get_full_name().strip() or student.username,
+                    'username': student.username,
+                }
+                for student in group.students.filter(role='student').order_by('last_name', 'first_name', 'username')
+            ],
+        }
+        for group in groups
+    ]})
+
+
+@login_required
+def download_code_task_template_view(request):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    headers = [
+        '№', 'Dil', 'Bal', 'Növ', 'Başlıq (az)', 'Başlıq (en)', 'Başlıq (ru)',
+        'Təsvir (az)', 'Təsvir (en) (ixtiyari)', 'Təsvir (ru) (ixtiyari)',
+        'Başlanğıc kod (ixtiyari)', 'Düzgün kod', 'Nümunə giriş',
+        'Nümunə çıxış (ixtiyari)', 'Gizli test 1 giriş', 'Gizli test 1 çıxış (ixtiyari)',
+        'Gizli test 2 giriş', 'Gizli test 2 çıxış (ixtiyari)',
+        'Gizli test 3 giriş', 'Gizli test 3 çıxış (ixtiyari)',
+        'Giriş generatoru (ixtiyari)',
+    ]
+    sample = [
+        1, 'python', 3, 'stdin', 'Cüt ədədlərin sayı', 'Count even numbers', 'Количество чётных чисел',
+        'Siyahıdakı cüt ədədlərin sayını çap edin.',
+        'Print how many numbers in the list are even.',
+        'Выведите количество чётных чисел в списке.', '',
+        'n = int(input())\nvalues = list(map(int, input().split()))\nprint(sum(value % 2 == 0 for value in values))',
+        '5\n1 2 3 4 5', '2', '4\n2 7 8 9', '2', '1\n6', '1', '', '', '',
+    ]
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'Tapşırıqlar'
+    sheet.append(headers)
+    sheet.append(sample)
+    header_fill = PatternFill('solid', fgColor='302044')
+    header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
+    sample_fill = PatternFill('solid', fgColor='F2EDFA')
+    thin_purple = Side(style='thin', color='D8C9EE')
+    for cell in sheet[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        cell.border = Border(bottom=Side(style='medium', color='8B5CF6'))
+    for cell in sheet[2]:
+        cell.fill = sample_fill
+        cell.alignment = Alignment(vertical='top', wrap_text=True)
+        cell.border = Border(bottom=thin_purple)
+    sheet.row_dimensions[1].height = 48
+    sheet.row_dimensions[2].height = 92
+    sheet.freeze_panes = 'A2'
+    sheet.auto_filter.ref = sheet.dimensions
+    widths = [7, 12, 10, 12, 25, 25, 25, 42, 42, 42, 30, 48, 24, 20, 24, 24, 24, 24, 24, 24, 30]
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    output = BytesIO()
+    workbook.save(output)
+    response = HttpResponse(
+        output.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = 'attachment; filename="mxexam_tapsiriq_sablonu.xlsx"'
+    return response
+
+
 def create_exam_view(request):
     if not request.user.is_teacher():
         return redirect('student_dashboard')
@@ -459,6 +594,22 @@ def create_exam_view(request):
         pdf_form = PDFUploadForm(request.POST, request.FILES)
         form_ok = form.is_valid()
         pdf_ok = pdf_form.is_valid()
+        selected_student_ids = []
+        if form_ok:
+            selected_groups = form.cleaned_data['groups']
+            if selected_groups.exists():
+                eligible_ids = set(User.objects.filter(
+                    role='student', student_groups__in=selected_groups
+                ).values_list('id', flat=True).distinct())
+                try:
+                    posted_ids = {int(value) for value in request.POST.getlist('allowed_student_ids')}
+                except (TypeError, ValueError):
+                    posted_ids = set()
+                if not posted_ids or not posted_ids.issubset(eligible_ids):
+                    form.add_error('groups', 'Select at least one valid student for the selected groups.')
+                    form_ok = False
+                else:
+                    selected_student_ids = sorted(posted_ids)
 
         if form_ok and pdf_ok:
             exam_type = form.cleaned_data.get('exam_type')
@@ -560,10 +711,13 @@ def create_exam_view(request):
                         exam.maximum_score = maximum_score
                         exam.allow_copy_paste = allow_copy_paste
                         exam.hide_task_titles = hide_task_titles
+                        exam.restrict_to_selected_students = form.cleaned_data['groups'].exists()
                         upload.seek(0)
                         exam.source_file = upload
                         exam.save()
                         form.save_m2m()
+                        if exam.restrict_to_selected_students:
+                            exam.allowed_students.set(selected_student_ids)
 
                         if question_type == 'code':
                             for task in code_tasks:
@@ -854,7 +1008,7 @@ def student_dashboard(request):
     if request.user.is_teacher():
         return redirect('teacher_dashboard')
 
-    exams = Exam.objects.filter(groups__students=request.user).distinct()
+    exams = student_accessible_exams(request.user)
     exams = [e for e in exams if not e.has_ended()]
     now = timezone.now()
 
@@ -944,8 +1098,25 @@ def edit_exam_settings_view(request, exam_id):
     if not request.user.is_teacher():
         return redirect('student_dashboard')
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
-    if exam.sessions.exists() or exam.results.exists():
-        messages.error(request, 'Exam settings can only be edited before a student starts.')
+    has_started = exam.sessions.exists()
+    has_results = exam.results.exists()
+    if has_started or has_results:
+        if has_started and request.POST.get('edit_mode') == 'end_time_only':
+            raw_end = request.POST.get('end_time', '').strip()
+            end_time = parse_datetime(raw_end) if raw_end else None
+            if end_time is None:
+                messages.error(request, 'Enter a valid end time.')
+                return redirect(f"{reverse('teacher_dashboard')}?source_updated={exam.pk}")
+            if timezone.is_naive(end_time):
+                end_time = timezone.make_aware(end_time, timezone.get_current_timezone())
+            if exam.start_time and end_time <= exam.start_time:
+                messages.error(request, 'The end time must be later than the start time.')
+                return redirect(f"{reverse('teacher_dashboard')}?source_updated={exam.pk}")
+            exam.end_time = end_time
+            exam.save(update_fields=['end_time'])
+            messages.success(request, 'Exam end time updated.')
+            return redirect(f"{reverse('teacher_dashboard')}?source_updated={exam.pk}")
+        messages.error(request, 'Exam settings can only be edited before a student starts; after that, only end time can be changed.')
         return redirect('teacher_dashboard')
 
     errors = []
@@ -1046,6 +1217,42 @@ def edit_exam_settings_view(request, exam_id):
 
 
 @login_required
+@require_POST
+def start_exam_now_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    if exam.sessions.exists():
+        messages.error(request, 'Start time cannot be shifted after a student starts.')
+    else:
+        now = timezone.now()
+        if exam.start_time and exam.end_time and exam.end_time > exam.start_time:
+            duration = exam.end_time - exam.start_time
+        else:
+            duration = timedelta(minutes=max(1, exam.duration_minutes))
+        exam.start_time = now
+        exam.end_time = now + duration
+        exam.save(update_fields=['start_time', 'end_time'])
+        messages.success(request, 'Exam was started now; its scheduled duration was preserved.')
+    return redirect('teacher_dashboard')
+
+
+@login_required
+@require_POST
+def end_exam_now_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    now = timezone.now()
+    if not exam.start_time or exam.start_time > now:
+        exam.start_time = now
+    exam.end_time = now
+    exam.save(update_fields=['start_time', 'end_time'])
+    messages.success(request, 'Exam was ended now.')
+    return redirect('teacher_dashboard')
+
+
+@login_required
 def add_question_view(request, exam_id):
     if not request.user.is_teacher():
         return redirect('student_dashboard')
@@ -1098,11 +1305,7 @@ def start_exam_view(request, exam_id):
     if request.user.role != 'student':
         return redirect('dashboard')
 
-    exam = get_object_or_404(
-        Exam,
-        id=exam_id,
-        groups__students=request.user,
-    )
+    exam = get_object_or_404(student_accessible_exams(request.user), id=exam_id)
     # Artıq təhvil verilibsə
     if ExamResult.objects.filter(student=request.user, exam=exam).exists():
         return redirect('student_dashboard')
@@ -1136,6 +1339,9 @@ def start_exam_view(request, exam_id):
 
     session.last_seen_at = timezone.now()
     session.save(update_fields=["last_seen_at"])
+    if request.method == 'POST' and student_is_warning_blocked(request.user, exam, session):
+        messages.warning(request, 'You have reached the warning limit. Ask your teacher to reset warnings.')
+        return redirect('student_dashboard')
 
     allowed_languages = exam.allowed_languages or list(LANGUAGES)
     if session.selected_language not in allowed_languages:
@@ -1174,30 +1380,51 @@ def start_exam_view(request, exam_id):
         tasks = list(session.assigned_code_tasks.all().order_by('id'))
         for task in tasks:
             task.max_score = effective_task_max_score(exam, tasks, task)
+        recent_task_ids = CodeSubmissionAttempt.objects.filter(
+            student=request.user, task__in=tasks, submitted_at__gte=session.started_at
+        ).values_list('task_id', flat=True).distinct()
         subs = {
             s.task_id: s
-            for s in CodeSubmission.objects.filter(student=request.user, task__in=tasks)
+            for s in CodeSubmission.objects.filter(
+                student=request.user, task__in=tasks, task_id__in=recent_task_ids
+            )
         }
 
         if request.method == 'POST':
             score = 0.0
             total = 0.0
+            try:
+                active_task_ids = {
+                    int(task_id) for task_id in request.POST.get('active_task_ids', '').split(',')
+                    if task_id.strip()
+                }
+            except ValueError:
+                active_task_ids = set()
+            active_task_ids &= {task.id for task in tasks}
             for task in tasks:
                 code = request.POST.get(f'code_{task.id}', '')
                 language = request.POST.get(f'language_{task.id}', session.selected_language)
                 if language not in allowed_languages:
                     language = session.selected_language
                 task_max = effective_task_max_score(exam, tasks, task)
-                passed, count = check_task(task, code, language=language)
+                has_new_code = bool(code.strip()) and code.strip() != task.starter_code.strip()
+                submitted_this_visit = task.id in active_task_ids
+                if has_new_code and submitted_this_visit:
+                    passed, count = check_task(task, code, language=language)
+                else:
+                    # Finishing without touching a task must not award the
+                    # starter code's score (some starter files pass tests).
+                    passed, count = 0, 0
                 earned = task_max * passed / count if count else 0.0
-                CodeSubmissionAttempt.objects.create(
-                    student=request.user, task=task, code=code,
-                    language=language, passed=passed, total=count, score=earned,
-                )
-                CodeSubmission.objects.update_or_create(
-                    student=request.user, task=task,
-                    defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
-                )
+                if has_new_code and submitted_this_visit:
+                    CodeSubmissionAttempt.objects.create(
+                        student=request.user, task=task, code=code,
+                        language=language, passed=passed, total=count, score=earned,
+                    )
+                    CodeSubmission.objects.update_or_create(
+                        student=request.user, task=task,
+                        defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
+                    )
                 score += earned
                 total += task_max
             ExamResult.objects.update_or_create(
@@ -1233,6 +1460,9 @@ def start_exam_view(request, exam_id):
             'remaining_seconds': exam.remaining_seconds(),
             'allowed_languages': allowed_languages,
             'selected_language': session.selected_language,
+            'warning_count': current_warning_count(request.user, exam, session),
+            'warning_limit': warning_limit(exam),
+            'warning_blocked': student_is_warning_blocked(request.user, exam, session),
         })
 
     questions = session.questions.all()
@@ -1270,24 +1500,263 @@ def start_exam_view(request, exam_id):
         'exam': exam,
         'questions': questions,
         'remaining_seconds': exam.remaining_seconds(),
+        'warning_count': current_warning_count(request.user, exam, session),
+        'warning_limit': warning_limit(exam),
+        'warning_blocked': student_is_warning_blocked(request.user, exam, session),
     })
 @login_required
 def exam_results_view(request, exam_id):
     if not request.user.is_teacher():
         return redirect('student_dashboard')
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
-    students = User.objects.filter(role='student', student_groups__exams=exam).distinct().order_by('last_name', 'first_name', 'username')
-    results_by_id = {r.student_id: r for r in exam.results.select_related('student')}
-    sessions_by_id = {s.student_id: s for s in exam.sessions.select_related('student')}
-    roster = []
-    for student in students:
+    students = User.objects.filter(
+        role='student', student_groups__exams=exam
+    ).distinct().order_by('last_name', 'first_name', 'username')
+    if exam.restrict_to_selected_students:
+        students = students.filter(allowed_exams=exam)
+    roster = list(students)
+    student_ids = [student.id for student in roster]
+    results_by_id = {
+        result.student_id: result
+        for result in exam.results.filter(student_id__in=student_ids).select_related('student')
+    }
+    sessions_by_id = {
+        session.student_id: session
+        for session in exam.sessions.filter(student_id__in=student_ids).select_related('student')
+    }
+    assigned_question_ids = {
+        session.student_id: set(session.questions.values_list('id', flat=True))
+        for session in sessions_by_id.values()
+    }
+    assigned_task_ids = {
+        session.student_id: set(session.assigned_code_tasks.values_list('id', flat=True))
+        for session in sessions_by_id.values()
+    }
+    events_by_student = defaultdict(list)
+    for event in ExamEvent.objects.filter(exam=exam, student_id__in=student_ids).order_by('-created_at'):
+        session = sessions_by_id.get(event.student_id)
+        if not session or event.created_at < session.started_at:
+            continue
+        if event.kind == 'run':
+            description = f'Ran task {event.task_number} · {event.passed}/{event.total} public tests passed'
+        else:
+            description = f'Submitted task {event.task_number} · {event.score:g}/{event.max_score:g} points'
+        events_by_student[event.student_id].append({'date': event.created_at, 'description': description})
+
+    violation_labels = {
+        'tab_hidden': 'Switched to another tab',
+        'window_blur': 'Left the exam window',
+        'paste': 'Pasted text',
+    }
+    violations_by_student = defaultdict(list)
+    for violation in Violation.objects.filter(exam=exam, student_id__in=student_ids).order_by('-created_at'):
+        violations_by_student[violation.student_id].append({
+            'date': violation.created_at,
+            'description': violation_labels.get(violation.kind, violation.kind),
+        })
+
+    attempts_by_student = defaultdict(list)
+    current_task_ids = set().union(*assigned_task_ids.values()) if assigned_task_ids else set()
+    for attempt in CodeSubmissionAttempt.objects.filter(
+        task__exam=exam, task_id__in=current_task_ids, student_id__in=student_ids
+    ).select_related('task').order_by('-submitted_at'):
+        session = sessions_by_id.get(attempt.student_id)
+        if not session or attempt.submitted_at < session.started_at:
+            continue
+        attempts_by_student[attempt.student_id].append({
+            'date': attempt.submitted_at,
+            'title': attempt.task.get_title('az') or f'Task {attempt.task_id}',
+            'summary': f'{attempt.language.title()} · {attempt.score:g} points · {attempt.passed}/{attempt.total} tests passed',
+            'content': attempt.code,
+            'content_label': 'View submitted code',
+        })
+
+    answers_by_student = defaultdict(list)
+    current_question_ids = set().union(*assigned_question_ids.values()) if assigned_question_ids else set()
+    for answer in Answer.objects.filter(
+        question__exam=exam, question_id__in=current_question_ids, student_id__in=student_ids
+    ).select_related('question').order_by('-id'):
+        response = answer.text_answer if answer.question.question_type == 'written' else (
+            f'Option {answer.selected_option}' if answer.selected_option else 'No answer'
+        )
+        if not response.strip() or answer.student_id not in results_by_id:
+            continue
+        awarded = 'Not graded' if answer.awarded_points is None else f'{answer.awarded_points:g}/{answer.question.points:g} points'
+        answers_by_student[answer.student_id].append({
+            'date': results_by_id[answer.student_id].submitted_at if answer.student_id in results_by_id else None,
+            'title': answer.question.text[:160] or 'Question response',
+            'summary': awarded,
+            'content': response,
+            'content_label': 'View answer',
+        })
+
+    now = timezone.now()
+    for student in roster:
         student.exam_result = results_by_id.get(student.id)
         student.exam_session = sessions_by_id.get(student.id)
-        student.is_online = bool(student.exam_session and student.exam_session.last_seen_at and student.exam_session.last_seen_at >= timezone.now() - timedelta(seconds=45) and not student.exam_result)
-        student.violation_count = Violation.objects.filter(student=student, exam=exam).count()
-        student.submission_count = CodeSubmissionAttempt.objects.filter(student=student, task__exam=exam).count()
-        roster.append(student)
-    return render(request, 'exam_results.html', {'exam': exam, 'results': roster})
+        student.is_online = bool(
+            student.exam_session and student.exam_session.last_seen_at
+            and student.exam_session.last_seen_at >= now - timedelta(seconds=45)
+            and not student.exam_result
+        )
+        current_violations = violations_by_student[student.id]
+        if student.exam_session and student.exam_session.warning_reset_at:
+            current_violations = [
+                item for item in current_violations
+                if item['date'] > student.exam_session.warning_reset_at
+            ]
+        student.violation_count = len(current_violations)
+        student.warning_blocked = bool(
+            student.exam_session
+            and student.violation_count >= warning_limit(exam)
+        )
+        student.submission_count = len(attempts_by_student[student.id]) + len(answers_by_student[student.id])
+        activity = list(events_by_student[student.id]) + list(violations_by_student[student.id])
+        if student.exam_session:
+            activity.append({'date': student.exam_session.started_at, 'description': 'Started the exam'})
+        if student.exam_result:
+            activity.append({'date': student.exam_result.submitted_at, 'description': 'Submitted the exam'})
+        student.activity_history = sorted(activity, key=lambda item: item['date'], reverse=True)
+        student.submission_history = sorted(
+            list(attempts_by_student[student.id]) + list(answers_by_student[student.id]),
+            key=lambda item: item['date'].timestamp() if item['date'] else 0, reverse=True,
+        )
+
+    completed_scores = [student.exam_result.score for student in roster if student.exam_result]
+    stats = {
+        'total_students': len(roster),
+        'participants': sum(1 for student in roster if student.exam_session),
+        'average_score': f'{sum(completed_scores) / len(completed_scores):.2f}' if completed_scores else '—',
+        'maximum_score': f'{max(completed_scores):.2f}' if completed_scores else '—',
+        'minimum_score': f'{min(completed_scores):.2f}' if completed_scores else '—',
+    }
+    return render(request, 'exam_results.html', {'exam': exam, 'results': roster, 'stats': stats})
+
+
+@login_required
+def export_exam_results_view(request, exam_id):
+    if not request.user.is_teacher():
+        return redirect('student_dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    students = User.objects.filter(
+        role='student', student_groups__exams=exam
+    ).distinct().order_by('last_name', 'first_name', 'username')
+    if exam.restrict_to_selected_students:
+        students = students.filter(allowed_exams=exam)
+    students = list(students)
+    student_ids = [student.id for student in students]
+    results = {
+        result.student_id: result
+        for result in ExamResult.objects.filter(exam=exam, student_id__in=student_ids)
+    }
+    sessions = {
+        session.student_id: session
+        for session in ExamSession.objects.filter(exam=exam, student_id__in=student_ids)
+    }
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'Results'
+    sheet.append([f'{exam.title} — Exam results'])
+    sheet.append(['Total students', len(students), 'Participated', len(sessions)])
+    scores = [result.score for result in results.values()]
+    sheet.append([
+        'Average score', round(sum(scores) / len(scores), 2) if scores else '—',
+        'Maximum score', max(scores) if scores else '—',
+        'Minimum score', min(scores) if scores else '—',
+    ])
+    sheet.append([])
+    sheet.append(['#', 'Student', 'Username', 'Status', 'Started', 'Last login', 'Warnings', 'Submissions', 'Score', 'Maximum score', 'Submitted'])
+    for index, student in enumerate(students, 1):
+        result = results.get(student.id)
+        session = sessions.get(student.id)
+        student_task_ids = session.assigned_code_tasks.values_list('id', flat=True) if session else []
+        student_question_ids = session.questions.values_list('id', flat=True) if session else []
+        warning_query = Violation.objects.filter(student=student, exam=exam)
+        if session and session.warning_reset_at:
+            warning_query = warning_query.filter(created_at__gt=session.warning_reset_at)
+        attempts_query = CodeSubmissionAttempt.objects.filter(
+            task__exam=exam, task_id__in=student_task_ids, student=student
+        )
+        answers_query = Answer.objects.filter(
+            question__exam=exam, question_id__in=student_question_ids, student=student
+        ).filter(Q(text_answer__gt='') | Q(selected_option__gt=''))
+        if session:
+            attempts_query = attempts_query.filter(submitted_at__gte=session.started_at)
+        else:
+            attempts_query = attempts_query.none()
+            answers_query = answers_query.none()
+        attempts_count = attempts_query.count()
+        answers_count = answers_query.count()
+        sheet.append([
+            index, student.get_full_name() or student.username, student.username,
+            'Submitted' if result else ('Participated' if session else 'Not started'),
+            timezone.localtime(session.started_at).strftime('%Y-%m-%d %H:%M') if session else '',
+            timezone.localtime(student.last_login).strftime('%Y-%m-%d %H:%M') if student.last_login else '',
+            warning_query.count(), attempts_count + answers_count,
+            result.score if result else '', result.total if result else '',
+            timezone.localtime(result.submitted_at).strftime('%Y-%m-%d %H:%M') if result else '',
+        ])
+
+    history = workbook.create_sheet('Activity & Submissions')
+    history.append(['Student', 'History type', 'Date', 'Description / submission', 'Details'])
+    for student in students:
+        student_name = student.get_full_name() or student.username
+        for violation in Violation.objects.filter(student=student, exam=exam).order_by('created_at'):
+            history.append([student_name, 'Activity', timezone.localtime(violation.created_at).strftime('%Y-%m-%d %H:%M:%S'), KIND_LABELS.get(violation.kind, violation.kind), ''])
+        session = sessions.get(student.id)
+        if session:
+            history.append([student_name, 'Activity', timezone.localtime(session.started_at).strftime('%Y-%m-%d %H:%M:%S'), 'Started the exam', ''])
+        result = results.get(student.id)
+        if result:
+            history.append([student_name, 'Activity', timezone.localtime(result.submitted_at).strftime('%Y-%m-%d %H:%M:%S'), 'Submitted the exam', f'{result.score:g}/{result.total:g} points'])
+        event_query = ExamEvent.objects.filter(student=student, exam=exam)
+        if session:
+            event_query = event_query.filter(created_at__gte=session.started_at)
+        else:
+            event_query = event_query.none()
+        for event in event_query.order_by('created_at'):
+            description = f'Ran task {event.task_number}' if event.kind == 'run' else f'Submitted task {event.task_number}'
+            details = f'{event.passed}/{event.total} tests passed'
+            if event.kind != 'run':
+                details += f' · {event.score:g}/{event.max_score:g} points'
+            history.append([student_name, 'Activity', timezone.localtime(event.created_at).strftime('%Y-%m-%d %H:%M:%S'), description, details])
+        for attempt in CodeSubmissionAttempt.objects.filter(
+            student=student, task__exam=exam, task_id__in=student_task_ids
+        ).filter(submitted_at__gte=session.started_at if session else timezone.now()).select_related('task').order_by('submitted_at'):
+            history.append([
+                student_name, 'Submission', timezone.localtime(attempt.submitted_at).strftime('%Y-%m-%d %H:%M:%S'),
+                attempt.task.get_title('az') or f'Task {attempt.task_id}',
+                f'{attempt.language.title()} · {attempt.score:g} points · {attempt.passed}/{attempt.total} tests passed\n{attempt.code}',
+            ])
+        for answer in Answer.objects.filter(
+            student=student, question__exam=exam, question_id__in=student_question_ids
+        ).filter(Q(text_answer__gt='') | Q(selected_option__gt='')).select_related('question').order_by('id'):
+            response = answer.text_answer or (f'Option {answer.selected_option}' if answer.selected_option else 'No answer')
+            awarded = 'Not graded' if answer.awarded_points is None else f'{answer.awarded_points:g}/{answer.question.points:g} points'
+            history.append([student_name, 'Submission', '', answer.question.text[:160] or 'Question response', f'{awarded}\n{response}'])
+
+    header_fill = PatternFill('solid', fgColor='332A63')
+    header_font = Font(color='FFFFFF', bold=True)
+    for target_sheet in workbook.worksheets:
+        target_sheet.freeze_panes = 'A6' if target_sheet is sheet else 'A2'
+        target_sheet.auto_filter.ref = target_sheet.dimensions if target_sheet is history else f'A5:K{target_sheet.max_row}'
+        for row in target_sheet.iter_rows():
+            for cell in row:
+                if cell.row == (5 if target_sheet is sheet else 1):
+                    cell.fill = header_fill
+                    cell.font = header_font
+                cell.alignment = Alignment(vertical='top', wrap_text=True)
+        for column_cells in target_sheet.columns:
+            column_letter = get_column_letter(column_cells[0].column)
+            width = min(max(max(len(str(cell.value or '').split('\n')[0]) for cell in column_cells) + 2, 12), 48)
+            target_sheet.column_dimensions[column_letter].width = width
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return FileResponse(
+        output, as_attachment=True, filename=f'exam-{exam.id}-results.xlsx',
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
 
 
 @login_required
@@ -1297,8 +1766,16 @@ def teacher_student_detail_view(request, exam_id, student_id):
     exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
     student = get_object_or_404(User, id=student_id, role='student', student_groups__exams=exam)
     session = ExamSession.objects.filter(student=student, exam=exam).first()
-    attempts = CodeSubmissionAttempt.objects.filter(student=student, task__exam=exam).select_related('task')
-    events = ExamEvent.objects.filter(student=student, exam=exam)
+    attempts = CodeSubmissionAttempt.objects.filter(
+        student=student, task__exam=exam,
+        task_id__in=session.assigned_code_tasks.values_list('id', flat=True) if session else [],
+    ).select_related('task')
+    if session:
+        attempts = attempts.filter(submitted_at__gte=session.started_at)
+        events = ExamEvent.objects.filter(student=student, exam=exam, created_at__gte=session.started_at)
+    else:
+        attempts = attempts.none()
+        events = ExamEvent.objects.none()
     violations = Violation.objects.filter(student=student, exam=exam)
     timeline = []
     for event in events:
@@ -1324,12 +1801,17 @@ def teacher_student_detail_view(request, exam_id, student_id):
 def exam_presence_view(request, exam_id):
     if request.user.role != 'student':
         return JsonResponse({'error': 'Not allowed.'}, status=403)
-    session = ExamSession.objects.filter(student=request.user, exam_id=exam_id, exam__groups__students=request.user).first()
+    session = ExamSession.objects.filter(student=request.user, exam__in=student_accessible_exams(request.user), exam_id=exam_id).first()
     if not session or ExamResult.objects.filter(student=request.user, exam_id=exam_id).exists():
         return JsonResponse({'ok': False}, status=404)
     session.last_seen_at = timezone.now()
     session.save(update_fields=['last_seen_at'])
-    return JsonResponse({'ok': True})
+    return JsonResponse({
+        'ok': True,
+        'warning_count': current_warning_count(request.user, session.exam, session),
+        'warning_limit': warning_limit(session.exam),
+        'blocked': student_is_warning_blocked(request.user, session.exam, session),
+    })
 
 
 @login_required
@@ -1340,7 +1822,7 @@ def exam_exit_view(request, exam_id):
     session = ExamSession.objects.filter(
         student=request.user,
         exam_id=exam_id,
-        exam__groups__students=request.user,
+        exam__in=student_accessible_exams(request.user),
     ).first()
     if session:
         session.last_seen_at = None
@@ -1352,7 +1834,7 @@ def exam_exit_view(request, exam_id):
 def run_code_view(request, exam_id):
     if request.user.role != 'student':
         return JsonResponse({'error': 'Not allowed.'}, status=403)
-    exam = get_object_or_404(Exam, id=exam_id, exam_type='code', groups__students=request.user)
+    exam = get_object_or_404(student_accessible_exams(request.user), id=exam_id, exam_type='code')
     if ExamResult.objects.filter(student=request.user, exam=exam).exists() or not exam.is_open(grace_seconds=30):
         return JsonResponse({'error': 'This exam is closed.'}, status=403)
     try:
@@ -1363,6 +1845,8 @@ def run_code_view(request, exam_id):
     if task is None:
         return JsonResponse({'error': 'Task not found.'}, status=404)
     session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+    if student_is_warning_blocked(request.user, exam, session):
+        return JsonResponse({'error': 'You are blocked until your teacher resets your warnings.', 'blocked': True}, status=423)
     language = data.get('language')
     allowed = exam.allowed_languages or list(LANGUAGES)
 
@@ -1384,10 +1868,28 @@ def run_code_view(request, exam_id):
         output, error = run_code(code, test.input_data, language)
         ok = not error and output == test.expected_output.strip()
         passed += int(ok)
+        if error:
+            if language == 'java' and ('error:' in error or 'cannot find symbol' in error):
+                verdict = 'Compilation error'
+            elif language == 'python':
+                error_types = re.findall(r'\b([A-Za-z_][A-Za-z0-9_]*Error):', error)
+                verdict = error_types[-1] if error_types else ('Time limit exceeded' if 'Time limit exceeded' in error else 'Runtime error')
+            else:
+                verdict = 'Runtime error'
+        else:
+            verdict = 'Accepted' if ok else 'Wrong answer'
+        public_input = test.input_data
+        if public_input.startswith('#HARNESS\n'):
+            public_input = public_input[len('#HARNESS\n'):].strip('\n')
         results.append({
             'case': case_no,
-            'verdict': 'Accepted' if ok else ('Runtime Error' if error else 'Wrong Answer'),
+            'verdict': verdict,
             'ok': ok,
+            'input': public_input,
+            'expected_output': test.expected_output,
+            'actual_output': output,
+            'error': error[:16000],
+            'diagnostic_truncated': len(error) > 16000,
         })
     ExamEvent.objects.create(student=request.user, exam=exam, kind='run', task_number=task_number(exam, task), passed=passed, total=len(visible_tests))
     return JsonResponse({'results': results, 'passed': passed, 'total': len(visible_tests)})
@@ -1399,12 +1901,8 @@ def submit_task_view(request, exam_id):
         return JsonResponse({'error': 'You are not allowed to do this.'}, status=403)
 
     exam = get_object_or_404(
-        Exam,
-        id=exam_id,
-        exam_type='code',
-        groups__students=request.user,
+        student_accessible_exams(request.user), id=exam_id, exam_type='code'
     )
-
     if ExamResult.objects.filter(student=request.user, exam=exam).exists() \
             or not exam.is_open(grace_seconds=30):
         return JsonResponse({'error': 'This exam is closed.'}, status=403)
@@ -1419,6 +1917,8 @@ def submit_task_view(request, exam_id):
         return JsonResponse({'error': 'Task not found.'}, status=404)
 
     session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+    if student_is_warning_blocked(request.user, exam, session):
+        return JsonResponse({'error': 'You are blocked until your teacher resets your warnings.', 'blocked': True}, status=423)
     if not session.assigned_code_tasks.filter(pk=task.pk).exists():
         return JsonResponse({'error': 'Task is not assigned to your exam.'}, status=404)
     language = data.get('language')
@@ -1429,12 +1929,16 @@ def submit_task_view(request, exam_id):
     session.save(update_fields=['selected_language'])
 
     code = data.get('code', '')
-    if len(code) > 20000:
+    if not isinstance(code, str) or len(code) > 20000:
         return JsonResponse({'error': 'Code is too long.'}, status=400)
 
     assigned_tasks = list(session.assigned_code_tasks.all())
     task_max = effective_task_max_score(exam, assigned_tasks, task)
-    passed, count = check_task(task, code, language=language)
+    is_untouched_starter = not code.strip() or code.strip() == task.starter_code.strip()
+    if is_untouched_starter:
+        passed, count = 0, 0
+    else:
+        passed, count = check_task(task, code, language=language)
     earned = task_max * passed / count if count else 0.0
 
     CodeSubmissionAttempt.objects.create(student=request.user, task=task, code=code, language=language, passed=passed, total=count, score=earned)
@@ -1448,6 +1952,26 @@ def submit_task_view(request, exam_id):
     score=earned, max_score=task_max,
     )
     return JsonResponse({'task_id': task.id, 'accepted': bool(count and passed == count), 'score': round(earned, 2), 'max': round(task_max, 2)})
+
+@login_required
+@require_POST
+def reset_student_warnings_view(request, exam_id, student_id):
+    if not request.user.is_teacher():
+        return redirect('dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user)
+    students = User.objects.filter(
+        id=student_id, role='student', student_groups__exams=exam
+    )
+    if exam.restrict_to_selected_students:
+        students = students.filter(allowed_exams=exam)
+    student = get_object_or_404(students)
+    session = ExamSession.objects.filter(student=student, exam=exam).first()
+    if session:
+        session.warning_reset_at = timezone.now()
+        session.save(update_fields=['warning_reset_at'])
+    messages.success(request, f'Warnings reset for {student.get_full_name() or student.username}.')
+    return redirect('exam_results', exam_id=exam.id)
+
 
 @login_required
 @require_POST
@@ -1765,13 +2289,24 @@ def exam_violation_view(request, exam_id):
         return JsonResponse({'ignored': True})
 
     # 3 saniyə ərzində təkrarlananları (blur + tab dəyişmə eyni anda) bir say
-    last = Violation.objects.filter(student=request.user, exam=exam).order_by('-created_at').first()
+    session = ExamSession.objects.filter(student=request.user, exam=exam).first()
+    if not session:
+        return JsonResponse({'ignored': True})
+    violations = Violation.objects.filter(student=request.user, exam=exam)
+    if session and session.warning_reset_at:
+        violations = violations.filter(created_at__gt=session.warning_reset_at)
+    count_before = violations.count()
+    limit = warning_limit(exam)
+    if count_before >= limit:
+        return JsonResponse({'count': count_before, 'max': limit, 'blocked': True})
+
+    last = violations.order_by('-created_at').first()
     if last is None or (timezone.now() - last.created_at).total_seconds() >= 1:
         Violation.objects.create(student=request.user, exam=exam, kind=kind)
 
-    count = Violation.objects.filter(student=request.user, exam=exam).count()
-    limit = getattr(exam, 'max_warnings', 3) or 3
-    return JsonResponse({'count': count, 'max': limit, 'removed': count >= limit})
+    count = violations.count()
+    blocked = count >= limit
+    return JsonResponse({'count': count, 'max': limit, 'blocked': blocked, 'removed': blocked})
 
 KIND_LABELS = {
     'tab_hidden': 'Switched to another tab',
@@ -1812,6 +2347,21 @@ def teacher_live_feed_view(request):
         events.append({'t': v.created_at, 'kind': 'warning', 'student': name(v.student),
                        'exam': v.exam.title, 'detail': KIND_LABELS.get(v.kind, v.kind)})
 
+    # Emit a distinct live alert exactly at the warning that crosses the limit.
+    for session in ExamSession.objects.filter(exam__created_by=me).select_related('student', 'exam'):
+        warnings = Violation.objects.filter(student=session.student, exam=session.exam)
+        if session.warning_reset_at:
+            warnings = warnings.filter(created_at__gt=session.warning_reset_at)
+        threshold_warning = warnings.order_by('created_at')[warning_limit(session.exam) - 1:warning_limit(session.exam)].first()
+        if threshold_warning and threshold_warning.created_at > since:
+            events.append({
+                't': threshold_warning.created_at,
+                'kind': 'blocked',
+                'student': name(session.student),
+                'exam': session.exam.title,
+                'detail': 'Reached the warning limit. Exam access is blocked until warnings are reset.',
+            })
+
     for r in ExamResult.objects.filter(
             exam__created_by=me, submitted_at__gt=since).select_related('student', 'exam'):
         events.append({'t': r.submitted_at, 'kind': 'submitted', 'student': name(r.student),
@@ -1836,11 +2386,17 @@ def teacher_live_feed_view(request):
     # Hazırda imtahan verənlər
     finished = set(ExamResult.objects.filter(exam__created_by=me)
                    .values_list('student_id', 'exam_id'))
-    warn_counts = {
-        (st, ex): c
-        for st, ex, c in Violation.objects.filter(exam__created_by=me)
-        .values_list('student_id', 'exam_id').annotate(c=Count('id'))
-    }
+    warn_counts = {}
+    active_sessions = ExamSession.objects.filter(exam__created_by=me).values(
+        'student_id', 'exam_id', 'warning_reset_at'
+    )
+    for session_data in active_sessions:
+        warnings = Violation.objects.filter(
+            student_id=session_data['student_id'], exam_id=session_data['exam_id']
+        )
+        if session_data['warning_reset_at']:
+            warnings = warnings.filter(created_at__gt=session_data['warning_reset_at'])
+        warn_counts[(session_data['student_id'], session_data['exam_id'])] = warnings.count()
     active = []
     for s in ExamSession.objects.filter(
             exam__created_by=me, last_seen_at__gte=now - timedelta(seconds=45)
@@ -1851,7 +2407,8 @@ def teacher_live_feed_view(request):
         active.append({
             'student': name(s.student), 'exam': s.exam.title,
             'warnings': warn_counts.get(key, 0),
-            'max': getattr(s.exam, 'max_warnings', 3) or 3,
+            'max': warning_limit(s.exam),
+            'blocked': warn_counts.get(key, 0) >= warning_limit(s.exam),
             'last_seen': s.last_seen_at.isoformat(),
         })
     active.sort(key=lambda a: -a['warnings'])
@@ -1865,10 +2422,7 @@ def select_code_language_view(request, exam_id):
         return JsonResponse({'error': 'Not allowed.'}, status=403)
 
     exam = get_object_or_404(
-        Exam,
-        id=exam_id,
-        exam_type='code',
-        groups__students=request.user,
+        student_accessible_exams(request.user), id=exam_id, exam_type='code'
     )
     session = get_object_or_404(ExamSession, student=request.user, exam=exam)
 

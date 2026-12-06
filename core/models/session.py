@@ -32,6 +32,7 @@ class ExamSession(models.Model):
         verbose_name="Selected coding language",
     )
     content_version = models.PositiveIntegerField(default=1, verbose_name="Assigned content version")
+    warning_reset_at = models.DateTimeField(null=True, blank=True, verbose_name="Warnings reset at")
     started_at = models.DateTimeField(auto_now_add=True, verbose_name="Start time")
     last_seen_at = models.DateTimeField(null=True, blank=True, verbose_name="Last activity")
 

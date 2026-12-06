@@ -1,10 +1,6 @@
 <style>
-  #pg-toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:9999;max-width:520px;
-            padding:14px 22px;border-radius:14px;font-weight:600;display:none;box-shadow:0 12px 40px rgba(0,0,0,.4)}
-  #pg-toast.warn{background:#7c2d12;color:#ffedd5;border:1px solid #fb923c}
-  #pg-toast.bad{background:#7f1d1d;color:#fee2e2;border:1px solid #f87171}
+  #pg-toast{display:none}
 </style>
-<div id="pg-toast"></div>
 <script>
 (function () {
   const form = document.getElementById('examForm');
@@ -13,28 +9,35 @@
   const url = "{% url 'exam_violation' exam.id %}";
   const presenceUrl = "{% url 'exam_presence' exam.id %}";
   const exitUrl = "{% url 'exam_exit' exam.id %}";
-  async function heartbeat() { try { await fetch(presenceUrl, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' } }); } catch (e) {} }
+  let blocked = form.dataset.warningBlocked === 'true';
+  async function heartbeat() {
+    try {
+      const resp = await fetch(presenceUrl, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' } });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (warnEl && data.warning_count !== undefined) warnEl.textContent = data.warning_count + ' / ' + data.warning_limit;
+      if (typeof data.blocked === 'boolean' && data.blocked !== blocked) {
+        blocked = data.blocked;
+        if (window.mxSetExamBlocked) window.mxSetExamBlocked(blocked, !blocked);
+      }
+    } catch (e) {}
+  }
   heartbeat();
-  setInterval(heartbeat, 15000);
+  setInterval(heartbeat, 3000);
   window.addEventListener('pagehide', function () {
     const payload = new URLSearchParams({ csrfmiddlewaretoken: csrf });
     navigator.sendBeacon(exitUrl, payload);
   });
-  const toast = document.getElementById('pg-toast');
   const warnEl = document.getElementById('warnCount');
   const startedAt = Date.now();
-  let removed = false, last = 0, hideTimer = null;
+  let last = 0;
 
   function show(text, kind, ms) {
-    toast.textContent = text;
-    toast.className = kind;
-    toast.style.display = 'block';
-    clearTimeout(hideTimer);
-    if (ms) hideTimer = setTimeout(function () { toast.style.display = 'none'; }, ms);
+    if (window.mxStudentNotify) window.mxStudentNotify(text, kind);
   }
 
   async function report(kind, text) {
-    if (removed) return;
+    if (blocked) return;
     const now = Date.now();
     if (now - startedAt < 2500 || now - last < 1000) return;
     last = now;
@@ -51,14 +54,10 @@
     if (data.ignored || data.count === undefined) return;
 
     if (warnEl) warnEl.textContent = data.count + ' / ' + data.max;
-    if (typeof notify === 'function') notify(text + ' (' + data.count + '/' + data.max + ')', 'warn');
-
-    if (data.removed) {
-      removed = true;
-      show('Warning limit reached. The exam is ending...', 'bad', 0);
-      setTimeout(function () { form.submit(); }, 2500);
-    } else {
-      show('Warning ' + data.count + '/' + data.max + ': ' + text, 'warn', 5000);
+    show('Warning ' + data.count + '/' + data.max + ': ' + text, 'warn', 5000);
+    if (data.blocked || data.removed) {
+      blocked = true;
+      if (window.mxSetExamBlocked) window.mxSetExamBlocked(true);
     }
   }
 
