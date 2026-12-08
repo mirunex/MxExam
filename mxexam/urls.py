@@ -56,6 +56,7 @@ path(
     path('teacher/groups/<int:group_id>/', views.teacher_group_detail, name='teacher_group_detail'),
     path('teacher/exam/<int:exam_id>/upload-pdf/', views.upload_exam_pdf, name='upload_exam_pdf'),
     path('student/exam/<int:exam_id>/', views.start_exam_view, name='start_exam'),
+    path('student/exam/<int:exam_id>/save-answer/', views.save_exam_answer_view, name='save_exam_answer'),
     path('teacher/exams/new/', views.create_exam_view, name='create_exam'),
     path('teacher/exams/task-template.xlsx', views.download_code_task_template_view, name='download_code_task_template'),
     path('teacher/groups/exam-students/', views.exam_group_students_view, name='exam_group_students'),
@@ -66,6 +67,7 @@ path(
     path('teacher/exams/<int:exam_id>/grade/<int:student_id>/', views.grade_written_view, name='grade_written'),
     path('student/exam/<int:exam_id>/run/', views.run_code_view, name='run_code'),
     path('student/exam/<int:exam_id>/submit-task/', views.submit_task_view, name='submit_task'),
+    path('student/exam/<int:exam_id>/reset-problem-list/', views.reset_problem_list_view, name='reset_problem_list'),
     path(
     'student/exam/<int:exam_id>/language/',
     views.select_code_language_view,
@@ -73,6 +75,7 @@ path(
 ),
 
     path('teacher/exams/<int:exam_id>/students/<int:student_id>/reset-warnings/', views.reset_student_warnings_view, name='reset_student_warnings'),
+    path('teacher/exams/<int:exam_id>/students/<int:student_id>/reset-problem-resets/', views.reset_student_problem_resets_view, name='reset_student_problem_resets'),
     path('teacher/exams/<int:exam_id>/reset/<int:student_id>/', views.reset_result_view, name='reset_result'),
     path('student/exam/<int:exam_id>/violation/', views.exam_violation_view, name='exam_violation'),
     path('student/exam/<int:exam_id>/presence/', views.exam_presence_view, name='exam_presence'),

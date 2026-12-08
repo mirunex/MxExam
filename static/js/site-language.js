@@ -67,11 +67,67 @@
     'No activity recorded.': ['Fəaliyyət qeydə alınmayıb.', 'Действия не зарегистрированы.'],
     'No submissions recorded.': ['Göndəriş qeydə alınmayıb.', 'Отправки не зарегистрированы.'],
     'Select language': ['Dil seçin', 'Выберите язык'], 'Azerbaijani': ['Azərbaycan dili', 'Азербайджанский'],
-    'English': ['İngilis dili', 'Английский'], 'Russian': ['Rus dili', 'Русский']
+    'English': ['İngilis dili', 'Английский'], 'Russian': ['Rus dili', 'Русский'],
+    'Site language selector': ['Saytın dili', 'Язык сайта'],
+    'Exam': ['İmtahan', 'Экзамен'], 'Student information': ['Tələbə məlumatları', 'Информация о студенте'],
+    'Solved': ['Həll edilib', 'Решено'], 'Problem resets': ['Tapşırıq sıfırlamaları', 'Сбросы задач'],
+    'Problem-list resets': ['Tapşırıq siyahısının sıfırlanması', 'Сбросы списка задач'],
+    'Notifications': ['Bildirişlər', 'Уведомления'], 'Select a task to solve': ['Həll etmək üçün tapşırıq seçin', 'Выберите задачу'],
+    'Reset problem list': ['Tapşırıq siyahısını yenilə', 'Обновить список задач'],
+    'Random problems · same score groups · score restarts': ['Bütün suallardan təsadüfi seçim · bal bölgüsü saxlanır · bal yenidən hesablanır', 'Случайный выбор из всех задач · группы баллов сохраняются · подсчёт начинается заново'],
+    'Task details': ['Tapşırığın detalları', 'Описание задачи'], 'Statement:': ['Tapşırıq mətni:', 'Условие:'],
+    'Sample input': ['Nümunə giriş', 'Пример входных данных'], 'Expected output': ['Gözlənilən çıxış', 'Ожидаемый результат'],
+    '(no input)': ['(giriş yoxdur)', '(нет входных данных)'], 'No tasks have been added to this exam.': ['Bu imtahana tapşırıq əlavə edilməyib.', 'В экзамен не добавлены задачи.'],
+    'Reset limit reached': ['Sıfırlama limitinə çatılıb', 'Достигнут лимит сбросов'],
+    'Run public tests': ['Açıq testləri yoxla', 'Запустить открытые тесты'],
+    'Submit task': ['Tapşırığı göndər', 'Отправить задачу'], 'Reset code': ['Kodu sıfırla', 'Сбросить код'],
+    'Problem statement language': ['Tapşırıq mətninin dili', 'Язык условия'],
+    'Could not connect to the server.': ['Serverə qoşulmaq mümkün olmadı.', 'Не удалось подключиться к серверу.'],
+    'Could not save the selected language.': ['Seçilmiş dili yadda saxlamaq mümkün olmadı.', 'Не удалось сохранить выбранный язык.'],
+    'Results will appear here.': ['Nəticələr burada görünəcək.', 'Здесь появятся результаты.'],
+    'Running...': ['İcra olunur...', 'Выполняется...'], 'Checking your submission...': ['Göndəriş yoxlanılır...', 'Проверяется отправка...'],
+    'Accepted': ['Qəbul edildi', 'Принято'], 'Wrong answer': ['Yanlış cavab', 'Неверный ответ'], 'Correct the failed tests and submit again.': ['Keçməyən testləri düzəldib yenidən göndər.', 'Исправьте ошибки и отправьте повторно.'], 'No hidden tests are configured for this task.': ['Bu tapşırıq üçün gizli test yoxdur.', 'Для этой задачи нет скрытых тестов.'],
+    'Full compiler / runtime error': ['Tam kompilyator / icra xətası', 'Полная ошибка компилятора / выполнения'],
+    'The diagnostic was very long and has been shortened.': ['Xəta məlumatı çox uzun olduğuna görə qısaldılıb.', 'Сообщение об ошибке слишком длинное и сокращено.'],
+    'The server did not include the full compiler message. Restart the Django server and hard-refresh this page.': ['Server kompilyatorun tam mesajını göndərmədi. Django serverini yenidən başladıb səhifəni tam yenilə.', 'Сервер не передал полное сообщение компилятора. Перезапустите Django и обновите страницу.'],
+    'Hidden test': ['Gizli test', 'Скрытый тест'], 'Reason': ['Səbəb', 'Причина'],
+    'The hidden test did not pass.': ['Gizli test keçmədi.', 'Скрытый тест не пройден.'],
+    'Not returned by the server': ['Server cavab qaytarmadı', 'Сервер не вернул результат'], '(empty)': ['(boş)', '(пусто)'],
+    '5 minutes remaining.': ['5 dəqiqə qalıb.', 'Осталось 5 минут.'],
+    'The exam has started. Good luck!': ['İmtahan başladı. Uğurlar!', 'Экзамен начался. Удачи!'],
+    'Are you sure you want to finish the exam? Unsubmitted tasks will be graded using their current code.': ['İmtahanı bitirmək istədiyinizə əminsiniz? Göndərilməyən tapşırıqlar hazırkı kodla qiymətləndiriləcək.', 'Вы уверены, что хотите завершить экзамен? Ненаправленные задачи будут оценены по текущему коду.'],
+    'Reset this task code to its initial version?': ['Bu tapşırığın kodunu ilkin vəziyyətinə qaytarmaq istəyirsiniz?', 'Сбросить код этой задачи до исходного состояния?'],
+    'Reset the problem list? Your current-round score will be cleared, and a random list will be selected from all problems while keeping the same count in each score group.': ['Tapşırıq siyahısı sıfırlansın? Cari raundun balı silinəcək, bütün suallardan hər bal qrupu üzrə eyni sayda sual təsadüfi seçiləcək.', 'Сбросить список задач? Баллы текущего раунда будут обнулены, случайные задачи будут выбраны из всего набора с сохранением количества в каждой группе баллов.'],
+    'Could not reset the problem list.': ['Tapşırıq siyahısını yeniləmək mümkün olmadı.', 'Не удалось обновить список задач.'],
+    'Exam': ['İmtahan', 'Экзамен'], 'Student information': ['Tələbə məlumatları', 'Информация о студенте'],
+    'Solved': ['Həll edilib', 'Решено'], 'Problem resets': ['Siyahı sıfırlamaları', 'Сбросы списка'],
+    'Problem-list resets': ['Siyahı sıfırlamaları', 'Сбросы списка'], 'Notifications': ['Bildirişlər', 'Уведомления'],
+    'Reset problem list': ['Siyahını sıfırla', 'Сбросить список'],
+    'Random problems · same score groups · score restarts': ['Bütün suallardan təsadüfi seçim · bal bölgüsü saxlanır · bal sıfırlanır', 'Случайный выбор из всех задач · группы баллов сохраняются · баллы обнуляются'],
+    'Task details': ['Tapşırığın detalları', 'Описание задачи'], 'Sample input': ['Nümunə giriş', 'Пример входных данных'],
+    'Expected output': ['Gözlənilən çıxış', 'Ожидаемый результат'], '(no input)': ['(giriş yoxdur)', '(нет входных данных)'],
+    'No tasks have been added to this exam.': ['Bu imtahana tapşırıq əlavə edilməyib.', 'В экзамен не добавлены задачи.'],
+    'Reset limit reached': ['Sıfırlama limitinə çatılıb', 'Достигнут лимит сбросов'],
+    'Reset code': ['Kodu sıfırla', 'Сбросить код'], 'Run public tests': ['Açıq testləri yoxla', 'Запустить открытые тесты'],
+    'Submit task': ['Tapşırığı göndər', 'Отправить задачу'], 'Input': ['Giriş', 'Входные данные'], 'Your output': ['Sənin çıxışın', 'Ваш вывод'], 'Running...': ['İcra olunur...', 'Выполняется...'],
+    'Checking your submission...': ['Göndəriş yoxlanılır...', 'Проверяется отправка...'],
+    'Could not connect to the server.': ['Serverə qoşulmaq mümkün olmadı.', 'Не удалось подключиться к серверу.'],
+    'Could not save the selected language.': ['Seçilmiş dili yadda saxlamaq mümkün olmadı.', 'Не удалось сохранить выбранный язык.'],
+    'Accepted': ['Qəbul edildi', 'Принято'], 'Wrong answer': ['Yanlış cavab', 'Неверный ответ'], 'Correct the failed tests and submit again.': ['Keçməyən testləri düzəldib yenidən göndər.', 'Исправьте ошибки и отправьте повторно.'], 'No hidden tests are configured for this task.': ['Bu tapşırıq üçün gizli test yoxdur.', 'Для этой задачи нет скрытых тестов.'],
+    'Full compiler / runtime error': ['Kompilyator / icra xətasının tam mətni', 'Полная ошибка компилятора / выполнения'],
+    'Not returned by the server': ['Server cavab qaytarmadı', 'Сервер не вернул результат'], '(empty)': ['(boş)', '(пусто)'],
+    'The diagnostic was very long and has been shortened.': ['Xəta mətni uzun olduğuna görə qısaldılıb.', 'Диагностика слишком длинная и сокращена.'],
+    'The server did not include the full compiler message. Restart the Django server and hard-refresh this page.': ['Server tam kompilyator mesajını qaytarmadı. Django serverini yenidən başladıb səhifəni tam yenilə.', 'Сервер не вернул полное сообщение компилятора. Перезапустите Django и полностью обновите страницу.'],
+    'Hidden test': ['Gizli test', 'Скрытый тест'], 'Reason': ['Səbəb', 'Причина'], 'The hidden test did not pass.': ['Gizli test keçmədi.', 'Скрытый тест не пройден.'],
+    '5 minutes remaining.': ['5 dəqiqə qalıb.', 'Осталось 5 минут.'], 'The exam has started. Good luck!': ['İmtahan başladı. Uğurlar!', 'Экзамен начался. Удачи!'],
+    'Reset this task code to its initial version?': ['Tapşırıq kodu ilkin vəziyyətinə qaytarılsın?', 'Сбросить код задачи до исходного состояния?'],
+    'Problem statement language': ['Tapşırıq mətninin dili', 'Язык условия'],
+    'Statement:': ['Tapşırıq mətni:', 'Условие:'],
+    'Are you sure you want to finish the exam? Unsubmitted tasks will be graded using their current code.': ['İmtahanı bitirmək istədiyinizə əminsiniz? Göndərilməyən tapşırıqlar hazırkı kodla qiymətləndiriləcək.', 'Завершить экзамен? Ненаправленные задачи будут оценены по текущему коду.']
   };
 
-  const selector = document.getElementById('mxSiteLanguage');
-  if (!selector) return;
+  const selectors = Array.from(document.querySelectorAll('.mx-site-language'));
+  if (!selectors.length) return;
   let currentLanguage = localStorage.getItem('mxexam-site-language') || 'az';
   if (!['az', 'en', 'ru'].includes(currentLanguage)) currentLanguage = 'az';
 
@@ -81,11 +137,40 @@
   }
 
   function translateText(node) {
+    if (node.parentElement && node.parentElement.closest('.task-desc, .dd, #taskSelect, .box pre, .task-code')) return;
     const original = rememberOriginal(node);
     const key = original.trim().replace(/\s+/g, ' ');
-    const entry = dictionary[key];
-    if (!entry) return;
-    const translated = currentLanguage === 'en' ? key : entry[currentLanguage === 'az' ? 0 : 1];
+    let translated;
+    const publicTests = key.match(/^Public test cases passed: (\d+) \/ (\d+)( ✓)?$/);
+    const hiddenTest = key.match(/^Hidden test (\d+)$/);
+    const testCase = key.match(/^Test case (\d+)$/);
+    const warning = key.match(/^Warning (\d+\/\d+): (.*)$/);
+    const submissionTitle = key.match(/^Task (\d+): (.*) — this submission passed (\d+) \/ (\d+) hidden tests$/);
+    const hiddenPassed = key.match(/^All hidden tests passed \((\d+) \/ (\d+)\)\. Full task score\.(.*)$/);
+    const hiddenProgress = key.match(/^Passed (\d+) \/ (\d+) hidden tests\.(.*)$/);
+    if (currentLanguage === 'en' && (publicTests || hiddenTest || testCase || warning || submissionTitle || hiddenPassed || hiddenProgress)) translated = key;
+    else if (currentLanguage === 'az' && publicTests) translated = `Açıq testlər: ${publicTests[1]} / ${publicTests[2]} keçdi${publicTests[3] || ''}`;
+    else if (currentLanguage === 'ru' && publicTests) translated = `Открытые тесты пройдены: ${publicTests[1]} / ${publicTests[2]}${publicTests[3] || ''}`;
+    else if (currentLanguage === 'az' && hiddenTest) translated = `Gizli test ${hiddenTest[1]}`;
+    else if (currentLanguage === 'ru' && hiddenTest) translated = `Скрытый тест ${hiddenTest[1]}`;
+    else if (currentLanguage === 'az' && testCase) translated = `Test nümunəsi ${testCase[1]}`;
+    else if (currentLanguage === 'ru' && testCase) translated = `Тест ${testCase[1]}`;
+    else if (currentLanguage === 'az' && warning) translated = `Xəbərdarlıq ${warning[1]}: ${warning[2]}`;
+    else if (currentLanguage === 'ru' && warning) translated = `Предупреждение ${warning[1]}: ${warning[2]}`;
+    else if (currentLanguage === 'az' && submissionTitle) translated = `${submissionTitle[1]}-ci tapşırıq: ${submissionTitle[2]} — göndəriş ${submissionTitle[3]} / ${submissionTitle[4]} gizli testdən keçdi`;
+    else if (currentLanguage === 'ru' && submissionTitle) translated = `Задача ${submissionTitle[1]}: ${submissionTitle[2]} — отправка прошла скрытые тесты: ${submissionTitle[3]} / ${submissionTitle[4]}`;
+    else if (currentLanguage === 'az' && hiddenPassed) translated = `Bütün gizli testlər keçildi (${hiddenPassed[1]} / ${hiddenPassed[2]}). Tapşırıq üçün tam bal.${hiddenPassed[3]}`;
+    else if (currentLanguage === 'ru' && hiddenPassed) translated = `Все скрытые тесты пройдены (${hiddenPassed[1]} / ${hiddenPassed[2]}). Полный балл за задачу.${hiddenPassed[3]}`;
+    else if (currentLanguage === 'az' && hiddenProgress) translated = `${hiddenProgress[1]} / ${hiddenProgress[2]} gizli test keçildi.${hiddenProgress[3]}`;
+    else if (currentLanguage === 'ru' && hiddenProgress) translated = `Пройдено скрытых тестов: ${hiddenProgress[1]} / ${hiddenProgress[2]}.${hiddenProgress[3]}`;
+    else {
+      const entry = dictionary[key];
+      if (!entry) {
+        if (currentLanguage === 'en') node.nodeValue = original;
+        return;
+      }
+      translated = currentLanguage === 'en' ? key : entry[currentLanguage === 'az' ? 0 : 1];
+    }
     const leading = original.match(/^\s*/)[0];
     const trailing = original.match(/\s*$/)[0];
     node.nodeValue = leading + translated + trailing;
@@ -121,13 +206,20 @@
   function setLanguage(language) {
     currentLanguage = language;
     localStorage.setItem('mxexam-site-language', language);
+    selectors.forEach(selector => selector.querySelectorAll('[data-site-language]').forEach(button => {
+      const active = button.dataset.siteLanguage === language;
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('is-active', active);
+    }));
     document.documentElement.lang = language;
     translateTree(document.body);
     document.dispatchEvent(new CustomEvent('mxexam:language-change', { detail: { language } }));
   }
 
-  selector.value = currentLanguage;
-  selector.addEventListener('change', () => setLanguage(selector.value));
+  selectors.forEach(selector => selector.addEventListener('click', event => {
+    const button = event.target.closest('[data-site-language]');
+    if (button) setLanguage(button.dataset.siteLanguage);
+  }));
   translateTree(document.body);
   setLanguage(currentLanguage);
 

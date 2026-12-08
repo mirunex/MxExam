@@ -358,6 +358,13 @@
     </div>
 
     <div class="col-md-6">
+        <label class="form-label small text-white-50" for="id_max_problem_resets">Problem-list reset limit per student</label>
+        {{ exam_form.max_problem_resets }}
+        <div class="text-danger small">{{ exam_form.max_problem_resets.errors }}</div>
+        <div class="form-text text-white-50">Set 0 to disable problem-list resets.</div>
+    </div>
+
+    <div class="col-md-6">
         <label class="form-label small text-white-50">Languages students may use</label>
         <div id="allowed-language-fields" class="d-flex gap-3 flex-wrap"></div>
     </div>
@@ -374,6 +381,11 @@
         <label class="form-check-label" for="allow-copy-paste">
             Allow copy and paste
         </label>
+    </div>
+    <div class="col-md-12 form-check mt-2">
+        <input class="form-check-input" type="checkbox" name="enforce_time_complexity" value="1" id="enforce-time-complexity">
+        <label class="form-check-label" for="enforce-time-complexity">Enforce Excel time-complexity limits</label>
+        <div class="form-text text-white-50">Each task must define its expected complexity. Add at least 3 hidden test inputs with growing sizes so the checker can compare runtime growth.</div>
     </div>
 
     <div class="col-md-6 form-check">
@@ -451,9 +463,9 @@
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl"><div class="modal-content bg-dark text-white border-secondary">
     <div class="modal-header border-secondary"><div><h5 class="modal-title fw-bold" id="taskTemplateTitle">Code task Excel template</h5><p class="small text-white-50 mb-0">Required columns are marked with *. Enter one task per row.</p></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <div class="modal-body"><div class="table-responsive rounded-3 border border-secondary"><table class="table table-sm table-dark table-bordered task-template-preview mb-0">
-      <thead><tr><th>№</th><th>Dil *</th><th>Bal *</th><th>Növ *</th><th>Başlıq (az) *</th><th>Başlıq (en)</th><th>Başlıq (ru)</th><th>Təsvir (az) *</th><th>Təsvir (en) (ixtiyari)</th><th>Təsvir (ru) (ixtiyari)</th><th>Başlanğıc kod (ixtiyari)</th><th>Düzgün kod *</th><th>Nümunə giriş *</th><th>Nümunə çıxış</th><th>Gizli test 1 giriş</th><th>Gizli test 1 çıxış</th><th>Gizli test 2 giriş</th><th>Gizli test 2 çıxış</th><th>Gizli test 3 giriş</th><th>Gizli test 3 çıxış</th><th>Giriş generatoru</th></tr></thead>
-      <tbody><tr><td>1</td><td>python</td><td>3</td><td>stdin</td><td>Cüt ədədlərin sayı</td><td>Count even numbers</td><td>Количество чётных чисел</td><td>Siyahıdakı cüt ədədlərin sayını çap edin.</td><td>Print how many numbers in the list are even.</td><td>Выведите количество чётных чисел.</td><td>Boş qala bilər</td><td>Həll kodunu bura yazın</td><td>5<br>1 2 3 4 5</td><td>2</td><td>4<br>2 7 8 9</td><td>2</td><td>1<br>6</td><td>1</td><td>Boş qala bilər</td><td>Boş qala bilər</td><td>Boş qala bilər</td></tr></tbody>
-    </table></div><p class="small text-white-50 mt-3 mb-0">Required: language (python/java), points, type (stdin/class), Azerbaijani title and description, reference solution, and sample input. Add at least one hidden test or a generator.</p></div>
+      <thead><tr><th>№</th><th>Dil *</th><th>Bal *</th><th>Növ *</th><th>Başlıq (az) *</th><th>Başlıq (en)</th><th>Başlıq (ru)</th><th>Təsvir (az) *</th><th>Təsvir (en) (ixtiyari)</th><th>Təsvir (ru) (ixtiyari)</th><th>Başlanğıc kod (ixtiyari)</th><th>Düzgün kod *</th><th>Nümunə giriş *</th><th>Nümunə çıxış</th><th>Gizli test 1 giriş</th><th>Gizli test 1 çıxış</th><th>Gizli test 2 giriş</th><th>Gizli test 2 çıxış</th><th>Gizli test 3 giriş</th><th>Gizli test 3 çıxış</th><th>Giriş generatoru</th><th>Time complexity</th></tr></thead>
+      <tbody><tr><td>1</td><td>python</td><td>3</td><td>stdin</td><td>Cüt ədədlərin sayı</td><td>Count even numbers</td><td>Количество чётных чисел</td><td>Siyahıdakı cüt ədədlərin sayını çap edin.</td><td>Print how many numbers in the list are even.</td><td>Выведите количество чётных чисел.</td><td>Boş qala bilər</td><td>Həll kodunu bura yazın</td><td>5<br>1 2 3 4 5</td><td>2</td><td>4<br>2 7 8 9</td><td>2</td><td>1<br>6</td><td>1</td><td>Boş qala bilər</td><td>Boş qala bilər</td><td>Boş qala bilər</td><td>O(n)</td></tr></tbody>
+    </table></div><p class="small text-white-50 mt-3 mb-0">Required: language (python/java), points, type (stdin/class), Azerbaijani title and description, reference solution, and sample input. Add at least one hidden test or a generator. Time complexity is optional unless its limit is enabled for the exam.</p></div>
     <div class="modal-footer border-secondary"><a href="{% url 'download_code_task_template' %}" class="btn-glass-gradient px-4 py-2">Download Excel template</a><button type="button" class="btn btn-outline-light rounded-pill px-4" data-bs-dismiss="modal">Close</button></div>
   </div></div>
 </div>
@@ -505,12 +517,27 @@ document.addEventListener('DOMContentLoaded', function () {
     const distribution = document.getElementById('task-distribution');
     const fields = document.getElementById('task-distribution-fields');
     const status = document.getElementById('task-analysis-status');
+    const complexityToggle = document.getElementById('enforce-time-complexity');
+    let complexitySummary = {};
     if (!form || !typeInput || !fileInput || !codeOptions || !distribution || !fields || !status) return;
 
     function clearDistribution() {
         fields.replaceChildren();
         status.textContent = '';
         distribution.hidden = true;
+        complexitySummary = {};
+    }
+
+    function updateComplexityHint() {
+        if (!complexityToggle || !complexityToggle.checked || !Object.keys(complexitySummary).length) return;
+        const missing = complexitySummary.Unspecified || 0;
+        if (missing) {
+            status.textContent = 'Time complexity enforcement needs a valid Time complexity value on every task (' + missing + ' missing).';
+            status.className = 'text-warning small mt-2';
+        } else {
+            status.textContent = 'Expected time complexity is available for every task. The checker compares runtime on differently sized hidden inputs.';
+            status.className = 'text-success small mt-2';
+        }
     }
 
     function updateExamType() {
@@ -544,6 +571,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             const result = await response.json();
             if (!response.ok) throw new Error((result.errors || ['Could not analyze the file.']).join(' '));
+            complexitySummary = result.complexity_summary || {};
 
             Object.entries(result.counts).forEach(function ([points, available]) {
                 const col = document.createElement('div');
@@ -581,6 +609,7 @@ languageFields.replaceChildren();
             distribution.hidden = false;
             status.className = 'small mt-2';
             status.textContent = 'Found ' + Object.values(result.counts).reduce((a, b) => a + b, 0) + ' tasks.';
+            updateComplexityHint();
         } catch (error) {
             distribution.hidden = false;
             status.textContent = error.message;
@@ -590,14 +619,18 @@ languageFields.replaceChildren();
 
     typeInput.addEventListener('change', updateExamType);
     fileInput.addEventListener('change', analyzeFile);
+    if (complexityToggle) complexityToggle.addEventListener('change', updateComplexityHint);
     form.addEventListener('submit', function (event) {
         const hasTaskCounts = fields.querySelector('input[name^="task_count_"]');
         const hasLanguage = codeOptions.querySelector('input[name="allowed_languages"]:checked');
-        if (typeInput.value === 'code' && (!hasTaskCounts || !hasLanguage)) {
+        const missingComplexity = complexityToggle?.checked && (complexitySummary.Unspecified || 0) > 0;
+        if (typeInput.value === 'code' && (!hasTaskCounts || !hasLanguage || missingComplexity)) {
             event.preventDefault();
             status.textContent = !hasTaskCounts
                 ? 'Select a valid Excel file and wait for score analysis before creating the exam.'
-                : 'Select at least one language students may use.';
+                : (!hasLanguage
+                    ? 'Select at least one language students may use.'
+                    : 'Every Excel task needs a valid Time complexity value when enforcement is enabled.');
             status.className = 'text-danger small mt-2';
             distribution.hidden = false;
         }

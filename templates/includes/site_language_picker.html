@@ -1,11 +1,8 @@
 {% load static %}
 <div class="mx-site-language" role="group" aria-label="Site language selector">
-    <span aria-hidden="true">◎</span>
-    <label class="visually-hidden" for="mxSiteLanguage">Site language</label>
-    <select id="mxSiteLanguage" aria-label="Site language">
-        <option value="az">AZ</option>
-        <option value="en">EN</option>
-        <option value="ru">RU</option>
-    </select>
+    <span class="visually-hidden">Site language selector</span>
+    <button type="button" data-site-language="az" aria-label="Azərbaycan dili" aria-pressed="false">AZ</button>
+    <button type="button" data-site-language="en" aria-label="English" aria-pressed="false">EN</button>
+    <button type="button" data-site-language="ru" aria-label="Русский" aria-pressed="false">RU</button>
 </div>
 <script src="{% static 'js/site-language.js' %}" defer></script>

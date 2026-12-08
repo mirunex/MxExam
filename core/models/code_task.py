@@ -4,6 +4,14 @@ from django.conf import settings
 
 class CodeTask(models.Model):
     LANGUAGES = [('python', 'Python'), ('java', 'Java')]
+    TIME_COMPLEXITIES = [
+        ('O(1)', 'O(1)'),
+        ('O(log n)', 'O(log n)'),
+        ('O(n)', 'O(n)'),
+        ('O(n log n)', 'O(n log n)'),
+        ('O(n^2)', 'O(n²)'),
+        ('O(n^3)', 'O(n³)'),
+    ]
 
     exam = models.ForeignKey(
         "core.Exam", on_delete=models.CASCADE, related_name="code_tasks"
@@ -20,6 +28,10 @@ class CodeTask(models.Model):
     starter_code = models.TextField(blank=True, verbose_name="Starter code")
     reference_code = models.TextField(blank=True, verbose_name="Reference solution")
     points = models.FloatField(default=10.0, verbose_name="Maximum score")
+    time_complexity = models.CharField(
+        max_length=16, choices=TIME_COMPLEXITIES, blank=True, default="",
+        verbose_name="Expected time complexity",
+    )
     is_archived = models.BooleanField(default=False, db_index=True)
     content_version = models.PositiveIntegerField(default=1, db_index=True)
 
@@ -62,6 +74,7 @@ class CodeSubmission(models.Model):
     passed = models.IntegerField(default=0)
     total = models.IntegerField(default=0)
     score = models.FloatField(default=0.0)
+    problem_round = models.PositiveIntegerField(default=0)
 
     class Meta:
         unique_together = ("student", "task")
@@ -78,6 +91,7 @@ class CodeSubmissionAttempt(models.Model):
     passed = models.IntegerField(default=0)
     total = models.IntegerField(default=0)
     score = models.FloatField(default=0.0)
+    problem_round = models.PositiveIntegerField(default=0)
     submitted_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

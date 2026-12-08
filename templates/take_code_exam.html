@@ -63,7 +63,7 @@
   .row.ok b{color:var(--ok)} .row.warnrow b{color:var(--warn)}
   .timer-row b{font-size:20px;letter-spacing:.04em}
   .timer-row.low b{color:#fecaca}
-  .selrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,260px);align-items:end;gap:16px}
+  .selrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,220px);align-items:end;gap:14px}
   #taskSelect{display:none}
   .langsw{display:flex;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--line)}
   .langsw button{border:0;background:transparent;color:var(--mut);font:inherit;font-weight:700;font-size:13px;padding:6px 11px;border-radius:8px;cursor:pointer}
@@ -89,6 +89,13 @@
   .bdg.zero{background:rgba(248,113,113,.18);color:var(--bad)}
   .chip{display:block;padding:0 2px 6px;border:0;background:transparent;font-size:12px;color:var(--mut);white-space:nowrap}
   .language-picker{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .toolbar-language{min-width:210px;max-width:280px;flex:1}
+  .selrow>#resetProblemListBtn{width:100%;min-height:44px;padding:10px 13px;white-space:nowrap}
+  .reset-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;color:var(--mut);font-size:12px}
+  .reset-count{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid rgba(196,181,253,.18);border-radius:999px;background:rgba(139,92,246,.08);white-space:nowrap}
+  .reset-count b{color:#e9ddff;font-variant-numeric:tabular-nums}
+  .reset-hint{opacity:.8;text-align:right}
+  @media(max-width:600px){.toolbar-language{max-width:none;width:100%}.reset-meta{align-items:flex-start;flex-direction:column}.reset-hint{text-align:left}}
   .language-dd{position:relative;width:100%}
   .language-native-select{display:none}
   .lang-dd-btn{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;font:inherit;font-weight:600;color:#fff;cursor:pointer;text-align:left;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);transition:border-color .15s,background .15s}
@@ -212,6 +219,7 @@
 </style>
 <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
+<link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
 </head>
 <body class="mx-body">
 {% include '_student_notifications.html' %}
@@ -244,6 +252,7 @@
         <div class="row ok"><span class="k">Score</span><span><b id="totalScore">0</b> / <span id="maxScore2">0</span></span></div>
         <div class="row ok"><span class="k">Solved</span><b id="solvedCount">0 / {{ tasks|length }}</b></div>
         <div class="row warnrow"><span class="k">Warnings</span><b id="warnCount">{{ warning_count }} / {{ warning_limit }}</b></div>
+        <div class="row warnrow"><span class="k">Problem resets</span><b id="problemResetCount">{{ problem_reset_count }} / {{ problem_reset_limit }}</b></div>
       </section>
 
       <section class="card pnl">
@@ -255,7 +264,7 @@
         {% for task in tasks %}
           <li class="st-item" id="st{{ task.id }}" data-id="{{ task.id }}"
               data-points="{{ task.max_score|stringformat:'f' }}"
-              data-score="">
+              data-score="{% if task.best_score is not None %}{{ task.best_score|stringformat:'f' }}{% endif %}">
             <span>{{ forloop.counter }}. {{ task.t_en|truncatechars:30 }}</span>
             <span class="badge">—</span>
           </li>
@@ -278,27 +287,13 @@
             <button type="button" class="dd-btn" id="ddBtn"><span class="t" id="ddLabel"></span><span class="bdg" id="ddBadge">—</span><span class="arrow">&#9662;</span></button>
             <div class="dd-list" id="ddList" hidden></div>
           </div>
-
-          <div class="language-picker">
-            <span class="chip" id="languageLabel">Code language</span>
-            <select id="languageSelect" class="language-native-select" aria-hidden="true" tabindex="-1">
-              {% for language in allowed_languages %}
-                <option value="{{ language }}" {% if language == selected_language %}selected{% endif %}>{{ language|title }}</option>
-              {% endfor %}
-            </select>
-            <div class="language-dd" id="languageDropdown">
-              <button type="button" class="lang-dd-btn" id="languageDropdownButton" aria-haspopup="listbox" aria-expanded="false" aria-controls="languageDropdownList" aria-labelledby="languageLabel languageCurrent">
-                <span id="languageCurrent">{{ selected_language|title }}</span><span class="arrow" aria-hidden="true">&#9662;</span>
-              </button>
-              <div class="lang-dd-list" id="languageDropdownList" role="listbox" aria-labelledby="languageLabel" hidden>
-                {% for language in allowed_languages %}
-                  <button type="button" class="lang-dd-option{% if language == selected_language %} cur{% endif %}" role="option" data-language="{{ language }}" aria-selected="{% if language == selected_language %}true{% else %}false{% endif %}">
-                    <span>{{ language|title }}</span><span class="lang-check" aria-hidden="true">✓</span>
-                  </button>
-                {% endfor %}
-              </div>
-            </div>
-          </div>
+          <button type="button" class="btn reset" id="resetProblemListBtn"
+                  data-url="{% url 'reset_problem_list' exam.id %}"
+                  {% if problem_reset_count >= problem_reset_limit %}disabled title="Reset limit reached"{% endif %}><span aria-hidden="true">↻</span><span>Reset problem list</span></button>
+        </div>
+        <div class="reset-meta" aria-live="polite">
+          <span class="reset-count">↻ <span>Problem-list resets</span> <b>{{ problem_reset_count }} / {{ problem_reset_limit }}</b></span>
+          <span class="reset-hint">Random problems · same score groups · score restarts</span>
         </div>
       </section>
       {% endif %}
@@ -308,7 +303,7 @@
       {% for task in tasks %}
         <div class="desc" data-id="{{ task.id }}" hidden>
           <section class="card desc-card">
-            <h3 class="dh"><span>Task details</span><small><span class="code-language-display">{{ selected_language|title }}</span> · TASK {{ forloop.counter }} / {{ tasks|length }} · {{ task.max_score|floatformat:2 }} points</small></h3>
+            <h3 class="dh"><span>Task details</span><small><span class="code-language-display">{{ selected_language|title }}</span><span class="task-meta" data-task-number="{{ forloop.counter }}" data-task-total="{{ tasks|length }}" data-task-points="{{ task.max_score|floatformat:2 }}" data-task-complexity="{% if exam.enforce_time_complexity and task.time_complexity %}{{ task.time_complexity }}{% endif %}"></span></small></h3>
             <div class="ui-language-switch" role="group" aria-label="Problem statement language">
               <span>Statement:</span>
               <button type="button" data-ui-lang="en" class="on" aria-pressed="true">EN</button>
@@ -337,10 +332,31 @@
 
       {% if tasks %}
         <section class="card toolbar">
-          <span class="lbl" style="margin:0">Language: <b style="color:#fff" id="langName">{% if tasks %}{{ tasks.0.get_language_display }}{% else %}Python{% endif %}</b></span>
+          <div class="toolbar-language">
+            <div class="language-picker">
+              <span class="chip" id="languageLabel">Code language</span>
+              <select id="languageSelect" class="language-native-select" aria-hidden="true" tabindex="-1">
+                {% for language in allowed_languages %}
+                  <option value="{{ language }}" {% if language == selected_language %}selected{% endif %}>{{ language|title }}</option>
+                {% endfor %}
+              </select>
+              <div class="language-dd" id="languageDropdown">
+                <button type="button" class="lang-dd-btn" id="languageDropdownButton" aria-haspopup="listbox" aria-expanded="false" aria-controls="languageDropdownList" aria-labelledby="languageLabel languageCurrent">
+                  <span id="languageCurrent">{{ selected_language|title }}</span><span class="arrow" aria-hidden="true">&#9662;</span>
+                </button>
+                <div class="lang-dd-list" id="languageDropdownList" role="listbox" aria-labelledby="languageLabel" hidden>
+                  {% for language in allowed_languages %}
+                    <button type="button" class="lang-dd-option{% if language == selected_language %} cur{% endif %}" role="option" data-language="{{ language }}" aria-selected="{% if language == selected_language %}true{% else %}false{% endif %}">
+                      <span>{{ language|title }}</span><span class="lang-check" aria-hidden="true">✓</span>
+                    </button>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="btns">
             <button type="button" class="btn reset" id="resetBtn">Reset code</button>
-            <button type="button" class="btn run" id="runBtn">&#9654; Run public tests</button>
+            <button type="button" class="btn run" id="runBtn"><span aria-hidden="true">&#9654;</span><span>Run public tests</span></button>
             <button type="button" class="btn submit" id="submitBtn">Submit task</button>
           </div>
         </section>
@@ -585,12 +601,20 @@
     });
     refreshDD();
   }
+  function updateTaskMetaLanguage(language) {
+    document.querySelectorAll('.task-meta').forEach(function (meta) {
+      const n = meta.dataset.taskNumber, total = meta.dataset.taskTotal, points = meta.dataset.taskPoints;
+      const complexity = meta.dataset.taskComplexity;
+      if (language === 'az') meta.textContent = ` · TAPŞIRIQ ${n} / ${total} · ${points} bal` + (complexity ? ` · Gözlənilən ${complexity}` : '');
+      else if (language === 'ru') meta.textContent = ` · ЗАДАЧА ${n} / ${total} · ${points} баллов` + (complexity ? ` · Ожидается ${complexity}` : '');
+      else meta.textContent = ` · TASK ${n} / ${total} · ${points} points` + (complexity ? ` · Expected ${complexity}` : '');
+    });
+  }
   document.addEventListener('mxexam:language-change', function (event) {
-    if (['en', 'az', 'ru'].includes(event.detail.language)) {
-      uiLang = event.detail.language;
-      applyLang();
-    }
+    updateTaskMetaLanguage(event.detail.language);
   });
+  updateTaskMetaLanguage(localStorage.getItem('mxexam-site-language') || 'en');
+
   function setTaskLang(l) {
     taskLang = l === 'java' ? 'java' : 'python';
     const name = taskLang === 'java' ? 'Java' : 'Python';
@@ -650,7 +674,7 @@
     results.appendChild(d);
   }
 
-  function showTask(id) {
+  function showTask(id, preserveResults) {
     saveCurrent();
     current = id;
     document.querySelectorAll('.desc').forEach(function (d) { d.hidden = d.dataset.id !== id; });
@@ -670,7 +694,7 @@
     codeArea.scrollLeft = 0;
     applyLang();
     if (select) window.scrollTo({ top: 0 });
-    info('Results will appear here.');
+    if (!preserveResults) info('Results will appear here.');
   }
 
   /* ---------- Editor input handling ---------- */
@@ -773,7 +797,7 @@
   }
 
   /* ---------- Result cards ---------- */
-  function renderResults(list, passed, total) {
+  function renderResults(list, passed, total, complexityError) {
     results.replaceChildren();
 
     const sum = document.createElement('div');
@@ -782,6 +806,13 @@
     sh.textContent = 'Public test cases passed: ' + passed + ' / ' + total + (passed === total ? ' ✓' : '');
     sum.appendChild(sh);
     results.appendChild(sum);
+
+    if (complexityError) {
+      const complexityNotice = document.createElement('div');
+      complexityNotice.className = 'res bad';
+      complexityNotice.textContent = complexityError;
+      results.appendChild(complexityNotice);
+    }
 
     list.forEach(function (r, i) {
       const box = document.createElement('div');
@@ -838,6 +869,69 @@
         note.textContent = 'The server did not include the full compiler message. Restart the Django server and hard-refresh this page.';
         box.appendChild(note);
       }
+      results.appendChild(box);
+    });
+  }
+
+  function renderSubmissionResults(data, taskNumber, taskTitle) {
+    results.replaceChildren();
+
+    const total = Number(data.hidden_total || 0);
+    const passed = Number(data.hidden_passed || 0);
+    const accepted = Boolean(data.accepted);
+    const summary = document.createElement('div');
+    summary.className = 'res ' + (accepted ? 'ok' : 'bad');
+    const title = document.createElement('h4');
+    title.textContent = 'Task ' + taskNumber + ': ' + taskTitle + ' — this submission passed ' + passed + ' / ' + total + ' hidden tests';
+    summary.appendChild(title);
+    const note = document.createElement('div');
+    note.className = 'info';
+    note.style.marginTop = '7px';
+    const bestScore = Number(data.best_score || 0);
+    const bestPassed = Number(data.best_passed || 0);
+    const bestTotal = Number(data.best_total || 0);
+    const scoreDetails = 'This submission: ' + fmt(data.score) + ' / ' + fmt(data.max) +
+      ' points. Best so far: ' + fmt(bestScore) + ' / ' + fmt(data.max) +
+      ' points (' + bestPassed + ' / ' + bestTotal + ' hidden tests). Overall: ' +
+      fmt(data.total_score) + ' / ' + fmt(data.total_max) + ' points.';
+    note.textContent = accepted
+      ? 'All hidden tests passed (' + passed + ' / ' + total + '). Full task score. ' + scoreDetails
+      : (data.time_limit_error
+          ? 'The time-complexity limit failed. ' + scoreDetails
+          : (total ? 'Correct the failed tests and submit again. ' + scoreDetails : 'No hidden tests are configured for this task.'));
+    summary.appendChild(note);
+    results.appendChild(summary);
+
+    if (data.time_limit_error) {
+      const limit = document.createElement('div');
+      limit.className = 'res bad';
+      limit.textContent = data.time_limit_error;
+      results.appendChild(limit);
+    }
+
+    (data.hidden_results || []).filter(function (item) { return !item.passed; }).forEach(function (item) {
+      const box = document.createElement('div');
+      box.className = 'res bad';
+      const status = document.createElement('div');
+      status.className = 'case-status';
+      const heading = document.createElement('h4');
+      heading.textContent = 'Hidden test ' + item.case;
+      const verdict = document.createElement('span');
+      verdict.className = 'verdict';
+      verdict.textContent = item.verdict || 'Failed';
+      status.append(heading, verdict);
+      box.appendChild(status);
+
+      const errorWrap = document.createElement('div');
+      errorWrap.className = 'case-error-wrap';
+      const label = document.createElement('span');
+      label.className = 'case-error-title';
+      label.textContent = 'Reason';
+      const reason = document.createElement('pre');
+      reason.className = 'case-error';
+      reason.textContent = item.reason || 'The hidden test did not pass.';
+      errorWrap.append(label, reason);
+      box.appendChild(errorWrap);
       results.appendChild(box);
     });
   }
@@ -975,10 +1069,36 @@ languageSelect.addEventListener('change', async function () {
 
     document.getElementById('resetBtn').addEventListener('click', function () {
       if (!current) return;
+      if (window.mxSuppressExamBlurWarning) window.mxSuppressExamBlurWarning(2500);
       if (!confirm('Reset this task code to its initial version?')) return;
       editor.value = initialCode[current] || '';
       refresh();
     });
+
+    const resetProblemListBtn = document.getElementById('resetProblemListBtn');
+    if (resetProblemListBtn) {
+      resetProblemListBtn.addEventListener('click', async function () {
+        if (window.mxSuppressExamBlurWarning) window.mxSuppressExamBlurWarning(2500);
+        if (!confirm('Reset the problem list? Your current-round score will be cleared, and a random list will be selected from all problems while keeping the same count in each score group.')) return;
+        resetProblemListBtn.disabled = true;
+        try {
+          const response = await fetch(resetProblemListBtn.dataset.url, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+          });
+          const data = await response.json();
+          if (!response.ok || data.error) {
+            notify(data.error || 'Could not reset the problem list.', 'bad');
+            resetProblemListBtn.disabled = {{ problem_reset_count }} >= {{ problem_reset_limit }};
+            return;
+          }
+          window.location.assign(data.redirect_url);
+        } catch (e) {
+          notify('Could not connect to the server.', 'bad');
+          resetProblemListBtn.disabled = false;
+        }
+      });
+    }
 
     runBtn.addEventListener('click', async function () {
       runBtn.disabled = true;
@@ -989,7 +1109,7 @@ languageSelect.addEventListener('change', async function () {
     task_id: current,
     language: document.getElementById('languageSelect').value
 });
-        if (data.error) info(data.error); else renderResults(data.results, data.passed, data.total);
+        if (data.error) info(data.error); else renderResults(data.results, data.passed, data.total, data.complexity_error);
       } catch (e) {
         info('Could not connect to the server.');
       }
@@ -1002,6 +1122,9 @@ languageSelect.addEventListener('change', async function () {
       if (id) activeTaskIds.add(String(id));
       syncActiveTaskIds();
       const num = select.selectedIndex + 1;
+      const submittedOption = select.options[select.selectedIndex];
+      const taskTitle = submittedOption ? optTitle(submittedOption) : 'Task';
+      const nextTaskValue = select.options[select.selectedIndex + 1]?.value || '';
       submitBtn.disabled = true;
       info('Checking your submission...');
       try {
@@ -1012,18 +1135,22 @@ languageSelect.addEventListener('change', async function () {
         });
         if (data.error) {
           info(data.error);
-          notify(data.error, 'bad');
+          notify('Task ' + num + ' "' + taskTitle + '": ' + data.error, 'bad');
         } else {
-          scores[String(data.task_id)] = data.score;
+          scores[String(data.task_id)] = data.best_score;
           updateStatus(String(data.task_id));
           const good = data.accepted;
-          notify('Task ' + num + ' submitted. Score: ' + fmt(data.score) + ' / ' + fmt(data.max), good ? 'ok' : 'warn');
-          const next = select.options[select.selectedIndex + 1];
-          if (next) {
-            showTask(next.value);
-          } else {
-            info('Task submitted. Review all tasks, then click “Finish exam”.');
-            notify('This is the last task. You can finish the exam.');
+          renderSubmissionResults(data, num, taskTitle);
+          const outcome = good
+            ? 'Accepted ' + data.hidden_passed + ' / ' + data.hidden_total + '. Full task score.'
+            : (data.time_limit_error ? 'Time-complexity limit exceeded.'
+                : 'Passed ' + data.hidden_passed + ' / ' + data.hidden_total + ' hidden tests.');
+          const submitNotice = 'Task ' + num + ' "' + taskTitle + '": ' + outcome +
+            ' Best: ' + fmt(data.best_score) + ' / ' + fmt(data.max) +
+            '. Exam total: ' + fmt(data.total_score) + ' / ' + fmt(data.total_max) + '.';
+          notify(submitNotice, data.time_limit_error ? 'bad' : (good ? 'ok' : 'warn'));
+          if (good && nextTaskValue && select.value === id) {
+            showTask(nextTaskValue, true);
           }
         }
       } catch (e) {
@@ -1036,6 +1163,10 @@ languageSelect.addEventListener('change', async function () {
     showTask(select.value);
     applyLang();
     notify('The exam has started. Good luck!');
+    {% if problem_reset_success %}
+    notify('A new random problem list is ready. Resets used: {{ problem_reset_count }} / {{ problem_reset_limit }}.', 'ok');
+    window.history.replaceState({}, '', window.location.pathname);
+    {% endif %}
   }
 
   /* ---------- Taymer ---------- */

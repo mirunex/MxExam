@@ -1,28 +1,76 @@
 <style>
-  #mx-student-toast{position:fixed;top:18px;left:18px;z-index:10000;width:min(390px,calc(100vw - 36px));padding:13px 16px;border:1px solid rgba(196,181,253,.35);border-left:4px solid #a78bfa;border-radius:13px;background:rgba(20,21,41,.97);color:#f8fafc;box-shadow:0 14px 40px rgba(0,0,0,.42);opacity:0;transform:translateY(-10px);pointer-events:none;transition:opacity .2s,transform .2s}
-  #mx-student-toast.visible{opacity:1;transform:translateY(0)}
-  #mx-student-toast.warn{border-left-color:#fbbf24}#mx-student-toast.bad{border-left-color:#f87171}#mx-student-toast.ok{border-left-color:#34d399}
-  #mx-student-toast small{display:block;margin-top:4px;color:#aab1c4;font-size:11px}
+  #mx-student-toast{position:fixed;top:22px;left:22px;z-index:20000;display:flex;align-items:flex-start;gap:13px;width:min(520px,calc(100vw - 44px));padding:16px 17px;border:1px solid rgba(196,181,253,.42);border-left:6px solid #a78bfa;border-radius:16px;background:linear-gradient(135deg,rgba(30,27,58,.99),rgba(15,18,35,.99));color:#f8fafc;box-shadow:0 18px 55px rgba(0,0,0,.62),0 0 28px rgba(139,92,246,.22);opacity:0;transform:translateX(-18px) scale(.98);pointer-events:none;visibility:hidden;transition:opacity .2s ease,transform .2s ease,visibility .2s}
+  #mx-student-toast.visible{opacity:1;transform:translateX(0) scale(1);visibility:visible;pointer-events:auto;animation:mx-toast-pop .24s ease-out}
+  #mx-student-toast.warn{border-left-color:#fbbf24;box-shadow:0 18px 55px rgba(0,0,0,.62),0 0 28px rgba(251,191,36,.18)}#mx-student-toast.bad{border-left-color:#fb5365;box-shadow:0 18px 55px rgba(0,0,0,.62),0 0 30px rgba(248,113,113,.25)}#mx-student-toast.ok{border-left-color:#34d399;box-shadow:0 18px 55px rgba(0,0,0,.62),0 0 28px rgba(52,211,153,.18)}
+  .mx-toast-icon{flex:0 0 34px;display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(196,181,253,.32);border-radius:11px;background:rgba(139,92,246,.2);color:#ddd6fe;font-size:18px;font-weight:850}
+  #mx-student-toast.warn .mx-toast-icon{background:rgba(251,191,36,.16);color:#fde68a;border-color:rgba(251,191,36,.34)}#mx-student-toast.bad .mx-toast-icon{background:rgba(248,113,113,.16);color:#fecaca;border-color:rgba(248,113,113,.34)}#mx-student-toast.ok .mx-toast-icon{background:rgba(52,211,153,.15);color:#a7f3d0;border-color:rgba(52,211,153,.34)}
+  .mx-toast-content{flex:1;min-width:0}.mx-toast-title{display:block;margin:0 0 4px;color:#ddd6fe;font-size:11px;font-weight:850;letter-spacing:.09em;text-transform:uppercase}
+  .mx-toast-message{display:block;color:#fff;font-size:14px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+  .mx-toast-time{display:block;margin-top:7px;color:#aab1c4;font-size:11px}
+  .mx-toast-close{flex:0 0 28px;width:28px;height:28px;border:1px solid rgba(255,255,255,.13);border-radius:8px;background:rgba(255,255,255,.06);color:#d7d5e2;font-size:18px;line-height:1;cursor:pointer}
+  .mx-toast-close:hover{background:rgba(255,255,255,.14);color:#fff}
+  @keyframes mx-toast-pop{0%{opacity:.5;transform:translateX(-18px) scale(.98)}100%{opacity:1;transform:translateX(0) scale(1)}}
+  @media(max-width:600px){#mx-student-toast{top:12px;left:12px;width:calc(100vw - 24px);padding:14px;border-radius:14px}}
   #mx-exam-blocked{display:none;position:sticky;top:10px;z-index:80;margin:0 0 14px;padding:12px 15px;border:1px solid rgba(248,113,113,.48);border-radius:12px;background:rgba(127,29,29,.9);color:#fee2e2;font-weight:650}
   #mx-exam-blocked.visible{display:block}
 </style>
-<div id="mx-student-toast" role="status" aria-live="polite"></div>
+<div id="mx-student-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="mx-exam-blocked" role="alert">Warning limit reached. Your exam is paused until your teacher resets your warnings. Keep this page open.</div>
 <script>
 (function(){
   const toast=document.getElementById('mx-student-toast');
   const blockedNotice=document.getElementById('mx-exam-blocked');
   let toastTimer=null;
+  let toastHideAt=0;
+  let toastRemaining=0;
+  const scheduleToastHide=(duration)=>{
+    clearTimeout(toastTimer);
+    toastRemaining=duration;
+    toastHideAt=Date.now()+duration;
+    toastTimer=setTimeout(()=>toast.classList.remove('visible'),duration);
+  };
+  if(toast){
+    toast.addEventListener('mouseenter',()=>{
+      toastRemaining=Math.max(0,toastHideAt-Date.now());
+      clearTimeout(toastTimer);
+    });
+    toast.addEventListener('mouseleave',()=>{
+      if(toast.classList.contains('visible'))scheduleToastHide(toastRemaining||8500);
+    });
+  }
   window.mxStudentNotify=function(text,kind){
     if(!text)return;
     if(toast){
-      toast.replaceChildren(document.createTextNode(text));
+      kind=kind||'';
+      const title=document.createElement('strong');
+      title.className='mx-toast-title';
+      title.textContent=kind==='ok'?'Accepted':(kind==='bad'?'Action required':(kind==='warn'?'Check result':'Notification'));
+      const message=document.createElement('span');
+      message.className='mx-toast-message';
+      message.textContent=text;
       const stamp=document.createElement('small');
+      stamp.className='mx-toast-time';
       stamp.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-      toast.appendChild(stamp);
-      toast.className='visible '+(kind||'');
-      clearTimeout(toastTimer);
-      toastTimer=setTimeout(()=>toast.classList.remove('visible'),5500);
+      const icon=document.createElement('span');
+      icon.className='mx-toast-icon';
+      icon.setAttribute('aria-hidden','true');
+      icon.textContent=kind==='ok'?'✓':(kind==='bad'?'!':(kind==='warn'?'?':'i'));
+      const content=document.createElement('div');
+      content.className='mx-toast-content';
+      content.append(title,message,stamp);
+      const close=document.createElement('button');
+      close.type='button';
+      close.className='mx-toast-close';
+      close.setAttribute('aria-label','Dismiss notification');
+      close.textContent='×';
+      close.addEventListener('click',()=>toast.classList.remove('visible'));
+      toast.replaceChildren(icon,content,close);
+      toast.className='';
+      toast.setAttribute('role',kind==='bad'?'alert':'status');
+      toast.setAttribute('aria-label',title.textContent+': '+text);
+      void toast.offsetWidth;
+      toast.className='visible '+kind;
+      scheduleToastHide(kind==='bad'?11000:8500);
     }
     const panel=document.getElementById('notes');
     if(panel){
@@ -50,7 +98,7 @@
         ...document.querySelectorAll('[form="examForm"]')
       ]);
       controls.forEach(control=>{
-        if(control.id==='mxSiteLanguage')return;
+        if(control.closest('.mx-site-language'))return;
         if(isBlocked){
           if(control.dataset.warningLockOriginal===undefined)control.dataset.warningLockOriginal=String(control.disabled);
           control.disabled=true;

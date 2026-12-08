@@ -97,6 +97,7 @@
     </style>
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
+<link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
 </head>
 <body class="mx-body">
     <nav class="navbar navbar-dark navbar-custom mb-4 py-3">
@@ -152,6 +153,11 @@
                                                     <span class="badge bg-warning bg-opacity-25 text-warning border border-warning rounded-pill px-3 py-2">
                                                         ⚠️ Maximum warnings: {{ exam.max_warnings }}
                                                     </span>
+                                                    {% if exam.exam_type == 'code' %}
+                                                    <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
+                                                        ↻ Problem-list resets: {{ exam.max_problem_resets }}
+                                                    </span>
+                                                    {% endif %}
                                                 </div>
                                             </div>
                                             {% if exam.result %}

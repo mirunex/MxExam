@@ -10,12 +10,18 @@
   const presenceUrl = "{% url 'exam_presence' exam.id %}";
   const exitUrl = "{% url 'exam_exit' exam.id %}";
   let blocked = form.dataset.warningBlocked === 'true';
+  let suppressBlurWarningUntil = 0;
+  window.mxSuppressExamBlurWarning = function (duration) {
+    suppressBlurWarningUntil = Math.max(suppressBlurWarningUntil, Date.now() + (duration || 2000));
+  };
   async function heartbeat() {
     try {
       const resp = await fetch(presenceUrl, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' } });
       if (!resp.ok) return;
       const data = await resp.json();
       if (warnEl && data.warning_count !== undefined) warnEl.textContent = data.warning_count + ' / ' + data.warning_limit;
+      const resetEl = document.getElementById('problemResetCount');
+      if (resetEl && data.problem_reset_count !== undefined) resetEl.textContent = data.problem_reset_count + ' / ' + data.problem_reset_limit;
       if (typeof data.blocked === 'boolean' && data.blocked !== blocked) {
         blocked = data.blocked;
         if (window.mxSetExamBlocked) window.mxSetExamBlocked(blocked, !blocked);
@@ -62,9 +68,12 @@
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) report('tab_hidden', 'Switched to another tab');
+    if (document.hidden && Date.now() >= suppressBlurWarningUntil) {
+      report('tab_hidden', 'Switched to another tab');
+    }
   });
   window.addEventListener('blur', function () {
+    if (Date.now() < suppressBlurWarningUntil) return;
     report('window_blur', 'Left the exam window');
   });
   {% if not exam.allow_copy_paste %}

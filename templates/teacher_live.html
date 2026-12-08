@@ -38,8 +38,8 @@
     <h5 class="fw-bold mb-3">Currently online (<span id="activeCount">0</span>)</h5>
     <div class="table-responsive">
       <table class="table table-dark table-borderless align-middle mb-0" style="--bs-table-bg:transparent">
-        <thead><tr class="text-white-50 small"><th>Student</th><th>Exam</th><th>Status</th><th>Warnings</th></tr></thead>
-        <tbody id="activeBody"><tr><td colspan="4" class="text-white-50">Loading...</td></tr></tbody>
+        <thead><tr class="text-white-50 small"><th>Student</th><th>Exam</th><th>Status</th><th>Warnings</th><th>Problem resets</th></tr></thead>
+        <tbody id="activeBody"><tr><td colspan="5" class="text-white-50">Loading...</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -79,7 +79,7 @@
     const body = document.getElementById('activeBody');
     body.innerHTML = '';
     if (!list.length) {
-      body.innerHTML = '<tr><td colspan="4" class="text-white-50">No students are currently online.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" class="text-white-50">No students are currently online.</td></tr>';
       return;
     }
     list.forEach(function (a) {
@@ -96,7 +96,10 @@
       sp.className = 'wbadge' + (a.blocked ? ' blocked' : (a.warnings >= a.max - 1 && a.warnings > 0 ? ' high' : (a.warnings > 0 ? ' mid' : '')));
       sp.textContent = a.warnings + ' / ' + a.max;
       td3.appendChild(sp);
-      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(tdStatus); tr.appendChild(td3);
+      const tdResets = document.createElement('td');
+      tdResets.textContent = a.problem_reset_limit === null || a.problem_reset_limit === undefined
+        ? '—' : a.problem_resets + ' / ' + a.problem_reset_limit;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(tdStatus); tr.appendChild(td3); tr.appendChild(tdResets);
       body.appendChild(tr);
     });
   }

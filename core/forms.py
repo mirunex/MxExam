@@ -164,6 +164,7 @@ class ExamForm(forms.ModelForm):
     'title',
     'description',
     'max_warnings',
+    'max_problem_resets',
     'questions_per_student',
     'start_time',
     'end_time',
@@ -175,6 +176,7 @@ class ExamForm(forms.ModelForm):
             'title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Exam title'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Description'}),
             'max_warnings': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'Maximum warning count'}),
+            'max_problem_resets': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'Maximum problem-list resets', 'min': 0, 'data-code-required': ''}),
             'questions_per_student': forms.NumberInput(attrs={'class': 'form-control'}),
             'start_time': forms.DateTimeInput(
     attrs={'class': 'form-control', 'type': 'text', 'autocomplete': 'off'},
@@ -212,6 +214,12 @@ class ExamForm(forms.ModelForm):
         if warnings is not None and warnings < 0:
             raise forms.ValidationError("Warning count cannot be negative.")
         return warnings
+
+    def clean_max_problem_resets(self):
+        resets = self.cleaned_data.get('max_problem_resets')
+        if resets is not None and resets < 0:
+            raise forms.ValidationError("Problem reset limit cannot be negative.")
+        return resets
 
 
 class QuestionForm(forms.ModelForm):

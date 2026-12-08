@@ -157,6 +157,7 @@
                                     data-start="{{ exam.start_time|date:'d.m.Y H:i'|default:'Not scheduled' }}"
                                     data-end="{{ exam.scheduled_end_time|date:'d.m.Y H:i'|default:'Not scheduled' }}"
                                     data-warnings="{{ exam.max_warnings }}"
+                                    data-reset-limit="{{ exam.info_problem_reset_limit }}"
                                     data-problem-limit="{{ exam.info_problem_limit }}"
                                     data-copy-paste="{% if exam.allow_copy_paste %}Allowed{% else %}Blocked{% endif %}"
                                     data-hide-names="{% if exam.hide_task_titles %}Enabled{% else %}Disabled{% endif %}"
@@ -228,6 +229,7 @@
                     <div class="exam-info-item"><span class="exam-info-label">Starts</span><span class="exam-info-value" id="examInfoStart">—</span></div>
                     <div class="exam-info-item"><span class="exam-info-label">Ends</span><span class="exam-info-value" id="examInfoEnd">—</span></div>
                     <div class="exam-info-item"><span class="exam-info-label">Warning limit</span><span class="exam-info-value" id="examInfoWarnings">—</span></div>
+                    <div class="exam-info-item"><span class="exam-info-label">Problem-list reset limit</span><span class="exam-info-value" id="examInfoProblemResets">—</span></div>
                     <div class="exam-info-item"><span class="exam-info-label">Random problems limit</span><span class="exam-info-value" id="examInfoProblemLimit">—</span></div>
                     <div class="exam-info-item"><span class="exam-info-label">Copy and paste</span><span class="exam-info-value" id="examInfoCopyPaste">—</span></div>
                     <div class="exam-info-item"><span class="exam-info-label">Hide problem names</span><span class="exam-info-value" id="examInfoHideNames">—</span></div>
@@ -285,6 +287,7 @@
                 <div id="editCodeSettings" class="mt-3" hidden>
                     <div class="row g-3">
                         <div class="col-md-6"><label class="exam-edit-label" for="editMaximumScore">Maximum score</label><input class="form-control" id="editMaximumScore" name="maximum_score" type="number" min="0.01" step="0.01"></div>
+                        <div class="col-md-6"><label class="exam-edit-label" for="editMaxProblemResets">Problem-list reset limit</label><input class="form-control" id="editMaxProblemResets" name="max_problem_resets" type="number" min="0" step="1"></div>
                         <div class="col-md-6"><span class="exam-edit-label">Allowed languages</span><div id="editAllowedLanguages" class="d-flex gap-3 flex-wrap"></div></div>
                     </div>
                     <div class="mt-3"><span class="exam-edit-label">Problems per student by score</span><div id="editTaskDistribution" class="row g-3"></div></div>
@@ -387,6 +390,7 @@
         start: document.getElementById('examInfoStart'),
         end: document.getElementById('examInfoEnd'),
         warnings: document.getElementById('examInfoWarnings'),
+        problemResets: document.getElementById('examInfoProblemResets'),
         problemLimit: document.getElementById('examInfoProblemLimit'),
         copyPaste: document.getElementById('examInfoCopyPaste'),
         hideNames: document.getElementById('examInfoHideNames'),
@@ -405,6 +409,7 @@
         fields.start.textContent = data.start || '—';
         fields.end.textContent = data.end || '—';
         fields.warnings.textContent = data.warnings || '—';
+        fields.problemResets.textContent = data.resetLimit || '—';
         fields.problemLimit.textContent = data.problemLimit || '—';
         fields.copyPaste.textContent = data.copyPaste || '—';
         fields.hideNames.textContent = data.hideNames || '—';
@@ -476,6 +481,7 @@
         document.getElementById('editExamStart').value = settings.start_time || '';
         document.getElementById('editExamEnd').value = settings.end_time || '';
         document.getElementById('editMaxWarnings').value = settings.max_warnings ?? 3;
+        document.getElementById('editMaxProblemResets').value = settings.max_problem_resets ?? 3;
         document.getElementById('editAllowCopyPaste').checked = Boolean(settings.allow_copy_paste);
         document.getElementById('editHideTitles').checked = Boolean(settings.hide_task_titles);
 

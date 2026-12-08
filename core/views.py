@@ -31,7 +31,10 @@ from core.models import Violation
 from datetime import timedelta
 from django.utils.dateparse import parse_datetime
 from core.models import ExamEvent
-from core.code_runner import run_code, LANGUAGES
+from core.code_runner import (
+    run_code, run_code_timed, assess_time_complexity,
+    complexity_timeout_message, LANGUAGES,
+)
 from core.excel_tasks import parse_tasks_excel, count_tasks_by_points
 from core.task_build import build_tests
 import math
@@ -75,6 +78,10 @@ def warning_limit(exam):
     return max(1, int(exam.max_warnings or 3))
 
 
+def problem_reset_limit(exam):
+    return max(0, int(exam.max_problem_resets or 0))
+
+
 def student_is_warning_blocked(student, exam, session=None):
     session = session or ExamSession.objects.filter(student=student, exam=exam).first()
     return bool(session and current_warning_count(student, exam, session) >= warning_limit(exam))
@@ -108,6 +115,17 @@ def parse_exam_source_file(exam, upload):
         errors.append('The selected file could not be read.')
 
     found = code_tasks if exam.exam_type == 'code' else questions
+    if exam.exam_type == 'code' and exam.enforce_time_complexity:
+        missing = [
+            str(task.get('number', index))
+            for index, task in enumerate(code_tasks, start=1)
+            if not task.get('time_complexity')
+        ]
+        if missing:
+            errors.append(
+                'Time complexity enforcement is enabled, but these Excel tasks have no valid complexity: '
+                + ', '.join(missing) + '.'
+            )
     if not found and not errors:
         errors.append('No problems were found in the selected file.')
     return questions, code_tasks, errors
@@ -149,6 +167,7 @@ def apply_exam_source_file(exam, teacher, upload, questions, code_tasks):
                     description_ru=task.get('description_ru', ''),
                     reference_code=task['reference_code'],
                     points=task['points'],
+                    time_complexity=task.get('time_complexity', ''),
                     starter_code=task['starter_code'],
                     content_version=new_version,
                 )
@@ -408,6 +427,7 @@ def teacher_dashboard(request):
             'start_time': timezone.localtime(exam.start_time).strftime('%Y-%m-%dT%H:%M') if exam.start_time else '',
             'end_time': timezone.localtime(exam.end_time).strftime('%Y-%m-%dT%H:%M') if exam.end_time else '',
             'max_warnings': exam.max_warnings,
+            'max_problem_resets': exam.max_problem_resets,
             'maximum_score': exam.maximum_score or '',
             'allowed_languages': exam.allowed_languages or [],
             'allow_copy_paste': exam.allow_copy_paste,
@@ -416,6 +436,7 @@ def teacher_dashboard(request):
             'task_distribution': [],
         }
         if exam.exam_type == 'code':
+            exam.info_problem_reset_limit = exam.max_problem_resets
             grouped_points = {}
             for points in exam.code_tasks.filter(content_version=exam.content_version, is_archived=False).values_list('points', flat=True):
                 points = float(points)
@@ -450,6 +471,7 @@ def teacher_dashboard(request):
                 for language in (exam.allowed_languages or [])
             ) or 'Not set'
         else:
+            exam.info_problem_reset_limit = 'Not applicable'
             question_points = sorted(
                 (float(points) for points in exam.questions.filter(content_version=exam.content_version, is_archived=False).values_list('points', flat=True)),
                 reverse=True,
@@ -540,7 +562,7 @@ def download_code_task_template_view(request):
         'Nümunə çıxış (ixtiyari)', 'Gizli test 1 giriş', 'Gizli test 1 çıxış (ixtiyari)',
         'Gizli test 2 giriş', 'Gizli test 2 çıxış (ixtiyari)',
         'Gizli test 3 giriş', 'Gizli test 3 çıxış (ixtiyari)',
-        'Giriş generatoru (ixtiyari)',
+        'Giriş generatoru (ixtiyari)', 'Time complexity (ixtiyari)',
     ]
     sample = [
         1, 'python', 3, 'stdin', 'Cüt ədədlərin sayı', 'Count even numbers', 'Количество чётных чисел',
@@ -548,7 +570,7 @@ def download_code_task_template_view(request):
         'Print how many numbers in the list are even.',
         'Выведите количество чётных чисел в списке.', '',
         'n = int(input())\nvalues = list(map(int, input().split()))\nprint(sum(value % 2 == 0 for value in values))',
-        '5\n1 2 3 4 5', '2', '4\n2 7 8 9', '2', '1\n6', '1', '', '', '',
+        '5\n1 2 3 4 5', '2', '4\n2 7 8 9', '2', '1\n6', '1', '', '', '', 'O(n)',
     ]
     workbook = Workbook()
     sheet = workbook.active
@@ -572,7 +594,7 @@ def download_code_task_template_view(request):
     sheet.row_dimensions[2].height = 92
     sheet.freeze_panes = 'A2'
     sheet.auto_filter.ref = sheet.dimensions
-    widths = [7, 12, 10, 12, 25, 25, 25, 42, 42, 42, 30, 48, 24, 20, 24, 24, 24, 24, 24, 24, 30]
+    widths = [7, 12, 10, 12, 25, 25, 25, 42, 42, 42, 30, 48, 24, 20, 24, 24, 24, 24, 24, 24, 30, 24]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = width
     output = BytesIO()
@@ -624,6 +646,7 @@ def create_exam_view(request):
             maximum_score = None
             allow_copy_paste = True
             hide_task_titles = False
+            enforce_time_complexity = request.POST.get('enforce_time_complexity') == '1'
 
             upload = pdf_form.cleaned_data['pdf_file']
             is_excel = upload.name.lower().endswith('.xlsx')
@@ -657,6 +680,17 @@ def create_exam_view(request):
                 if question_type == 'code' and not errors:
                     for i, task in enumerate(code_tasks, start=1):
                         errors += build_tests(i, task)
+                    if enforce_time_complexity:
+                        missing_complexities = [
+                            str(task.get('number', index))
+                            for index, task in enumerate(code_tasks, start=1)
+                            if not task.get('time_complexity')
+                        ]
+                        if missing_complexities:
+                            errors.append(
+                                'Time complexity enforcement is enabled, but every Excel task must define a valid complexity. Missing: '
+                                + ', '.join(missing_complexities) + '.'
+                            )
 
                 if question_type == 'code' and not errors:
                     available_by_points = count_tasks_by_points(code_tasks)
@@ -711,6 +745,7 @@ def create_exam_view(request):
                         exam.maximum_score = maximum_score
                         exam.allow_copy_paste = allow_copy_paste
                         exam.hide_task_titles = hide_task_titles
+                        exam.enforce_time_complexity = enforce_time_complexity
                         exam.restrict_to_selected_students = form.cleaned_data['groups'].exists()
                         upload.seek(0)
                         exam.source_file = upload
@@ -732,6 +767,7 @@ def create_exam_view(request):
                                     description_ru=task.get('description_ru', ''),
                                     reference_code=task['reference_code'],
                                     points=task['points'],
+                                    time_complexity=task.get('time_complexity', ''),
                                     starter_code=task['starter_code'],
                                 )
                                 CodeTestCase.objects.bulk_create([
@@ -779,8 +815,14 @@ def analyze_exam_upload_view(request):
     if errors:
         return JsonResponse({'errors': errors}, status=400)
 
+    complexity_summary = {}
+    for task in tasks:
+        complexity = task.get('time_complexity') or 'Unspecified'
+        complexity_summary[complexity] = complexity_summary.get(complexity, 0) + 1
+
     return JsonResponse({
     'counts': count_tasks_by_points(tasks),
+    'complexity_summary': complexity_summary,
     'languages': [
         {'value': language, 'label': language.title()}
         for language in LANGUAGES
@@ -1151,6 +1193,17 @@ def edit_exam_settings_view(request, exam_id):
 
     if exam.exam_type == 'code':
         try:
+            max_problem_resets = int(request.POST.get('max_problem_resets', exam.max_problem_resets))
+            if max_problem_resets < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            max_problem_resets = exam.max_problem_resets
+            errors.append('Problem-list reset limit must be a non-negative whole number.')
+    else:
+        max_problem_resets = exam.max_problem_resets
+
+    if exam.exam_type == 'code':
+        try:
             maximum_score = float(request.POST.get('maximum_score', ''))
             if not math.isfinite(maximum_score) or maximum_score <= 0:
                 raise ValueError
@@ -1200,6 +1253,7 @@ def edit_exam_settings_view(request, exam_id):
         exam.start_time = start_time
         exam.end_time = end_time
         exam.max_warnings = max_warnings
+        exam.max_problem_resets = max_problem_resets
         exam.questions_per_student = questions_per_student
         exam.maximum_score = maximum_score
         exam.allowed_languages = allowed_languages
@@ -1207,7 +1261,7 @@ def edit_exam_settings_view(request, exam_id):
         exam.allow_copy_paste = request.POST.get('allow_copy_paste') == '1'
         exam.hide_task_titles = request.POST.get('hide_task_titles') == '1'
         exam.save(update_fields=[
-            'title', 'start_time', 'end_time', 'max_warnings', 'questions_per_student',
+            'title', 'start_time', 'end_time', 'max_warnings', 'max_problem_resets', 'questions_per_student',
             'maximum_score', 'allowed_languages', 'task_distribution', 'allow_copy_paste',
             'hide_task_titles',
         ])
@@ -1376,17 +1430,21 @@ def start_exam_view(request, exam_id):
                 chosen.extend(random.sample(point_tasks, min(requested, len(point_tasks))))
             random.shuffle(chosen)
             session.assigned_code_tasks.set(chosen)
+            session.seen_code_task_ids = sorted(set(session.seen_code_task_ids or []) | {task.id for task in chosen})
+            session.save(update_fields=['seen_code_task_ids'])
 
         tasks = list(session.assigned_code_tasks.all().order_by('id'))
         for task in tasks:
             task.max_score = effective_task_max_score(exam, tasks, task)
         recent_task_ids = CodeSubmissionAttempt.objects.filter(
-            student=request.user, task__in=tasks, submitted_at__gte=session.started_at
+            student=request.user, task__in=tasks, submitted_at__gte=session.started_at,
+            problem_round=session.problem_round,
         ).values_list('task_id', flat=True).distinct()
         subs = {
             s.task_id: s
             for s in CodeSubmission.objects.filter(
-                student=request.user, task__in=tasks, task_id__in=recent_task_ids
+                student=request.user, task__in=tasks, task_id__in=recent_task_ids,
+                problem_round=session.problem_round,
             )
         }
 
@@ -1409,23 +1467,35 @@ def start_exam_view(request, exam_id):
                 task_max = effective_task_max_score(exam, tasks, task)
                 has_new_code = bool(code.strip()) and code.strip() != task.starter_code.strip()
                 submitted_this_visit = task.id in active_task_ids
+                best_submission = subs.get(task.id)
+                best_score = float(best_submission.score) if best_submission else 0.0
                 if has_new_code and submitted_this_visit:
-                    passed, count = check_task(task, code, language=language)
-                else:
-                    # Finishing without touching a task must not award the
-                    # starter code's score (some starter files pass tests).
-                    passed, count = 0, 0
-                earned = task_max * passed / count if count else 0.0
-                if has_new_code and submitted_this_visit:
+                    passed, count, _complexity_error, _case_results = check_task(
+                        task, code, language=language,
+                        enforce_complexity=exam.enforce_time_complexity,
+                    )
+                    earned = task_max * passed / count if count else 0.0
                     CodeSubmissionAttempt.objects.create(
                         student=request.user, task=task, code=code,
                         language=language, passed=passed, total=count, score=earned,
+                        problem_round=session.problem_round,
                     )
-                    CodeSubmission.objects.update_or_create(
-                        student=request.user, task=task,
-                        defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
-                    )
-                score += earned
+                    if not best_submission or earned >= best_score:
+                        best_submission, _ = CodeSubmission.objects.update_or_create(
+                            student=request.user, task=task,
+                            defaults={
+                                'code': code, 'language': language,
+                                'passed': passed, 'total': count, 'score': earned,
+                                'problem_round': session.problem_round,
+                            },
+                        )
+                        subs[task.id] = best_submission
+                        best_score = earned
+                else:
+                    # Keep a prior best submission even if the current editor
+                    # is empty, unchanged, or worse than an earlier attempt.
+                    pass
+                score += best_score
                 total += task_max
             ExamResult.objects.update_or_create(
                 student=request.user, exam=exam,
@@ -1435,6 +1505,7 @@ def start_exam_view(request, exam_id):
 
         for task in tasks:
             task.sub = subs.get(task.id)
+            task.best_score = float(task.sub.score) if task.sub else None
             task.initial_language = task.sub.language if task.sub else session.selected_language
             if task.sub and task.sub.language == session.selected_language:
                 task.initial_code = task.sub.code
@@ -1463,6 +1534,9 @@ def start_exam_view(request, exam_id):
             'warning_count': current_warning_count(request.user, exam, session),
             'warning_limit': warning_limit(exam),
             'warning_blocked': student_is_warning_blocked(request.user, exam, session),
+            'problem_reset_count': session.problem_reset_count,
+            'problem_reset_limit': problem_reset_limit(exam),
+            'problem_reset_success': request.GET.get('problem_reset') == '1',
         })
 
     questions = session.questions.all()
@@ -1505,6 +1579,150 @@ def start_exam_view(request, exam_id):
         'warning_blocked': student_is_warning_blocked(request.user, exam, session),
     })
 @login_required
+@require_POST
+def save_exam_answer_view(request, exam_id):
+    if request.user.role != 'student':
+        return JsonResponse({'error': 'Not allowed.'}, status=403)
+
+    exam = get_object_or_404(student_accessible_exams(request.user), id=exam_id)
+    if exam.exam_type == 'code' or ExamResult.objects.filter(student=request.user, exam=exam).exists():
+        return JsonResponse({'error': 'This exam is closed.'}, status=403)
+    if not exam.is_open(grace_seconds=30):
+        return JsonResponse({'error': 'This exam is closed.'}, status=403)
+
+    session = get_object_or_404(ExamSession, student=request.user, exam=exam)
+    if student_is_warning_blocked(request.user, exam, session):
+        return JsonResponse({'error': 'You are blocked until your teacher resets your warnings.'}, status=423)
+
+    try:
+        data = json.loads(request.body)
+        question_id = int(data.get('question_id'))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({'error': 'Invalid answer.'}, status=400)
+    question = session.questions.filter(exam=exam, pk=question_id).first()
+    if question is None:
+        return JsonResponse({'error': 'Question is not assigned to this exam session.'}, status=404)
+
+    if question.question_type == 'written':
+        answer_text = data.get('answer', '')
+        if not isinstance(answer_text, str) or len(answer_text) > 50000:
+            return JsonResponse({'error': 'Answer is too long.'}, status=400)
+        Answer.objects.update_or_create(
+            student=request.user, question=question,
+            defaults={'text_answer': answer_text, 'selected_option': '', 'awarded_points': None},
+        )
+        earned = 0.0
+    else:
+        selected_option = str(data.get('answer', '')).strip().upper()
+        allowed_options = {
+            option for option, value in (
+                ('A', question.option_a), ('B', question.option_b),
+                ('C', question.option_c), ('D', question.option_d),
+            ) if value
+        }
+        if selected_option and selected_option not in allowed_options:
+            return JsonResponse({'error': 'Invalid answer option.'}, status=400)
+        earned = question.calculate_score(selected_option) or 0.0
+        Answer.objects.update_or_create(
+            student=request.user, question=question,
+            defaults={'selected_option': selected_option, 'text_answer': '', 'awarded_points': earned},
+        )
+    return JsonResponse({'saved': True, 'score': earned, 'total': question.points})
+
+
+def _exam_result_score_snapshot(exam, roster, results_by_id, sessions_by_id,
+                                assigned_question_ids, assigned_task_ids):
+    scores = defaultdict(float)
+    totals = {}
+    submission_counts = defaultdict(int)
+
+    if exam.exam_type == 'code':
+        task_ids = set().union(*assigned_task_ids.values()) if assigned_task_ids else set()
+        tasks_by_id = {task.id: task for task in CodeTask.objects.filter(id__in=task_ids)}
+        for student_id, session in sessions_by_id.items():
+            selected = [tasks_by_id[task_id] for task_id in assigned_task_ids.get(student_id, set()) if task_id in tasks_by_id]
+            totals[student_id] = sum(effective_task_max_score(exam, selected, task) for task in selected)
+
+        latest_seen = set()
+        attempts = CodeSubmissionAttempt.objects.filter(
+            student_id__in=[student.id for student in roster], task__exam=exam,
+        ).order_by('student_id', 'task_id', '-score', '-submitted_at', '-id')
+        best_submission_scores = {
+            (submission.student_id, submission.task_id, submission.problem_round): submission.score
+            for submission in CodeSubmission.objects.filter(
+                student_id__in=[student.id for student in roster], task__exam=exam,
+            )
+        }
+        for attempt in attempts:
+            session = sessions_by_id.get(attempt.student_id)
+            if not session or attempt.submitted_at < session.started_at:
+                continue
+            submission_counts[attempt.student_id] += 1
+            if attempt.problem_round != session.problem_round:
+                continue
+            if attempt.task_id not in assigned_task_ids.get(attempt.student_id, set()):
+                continue
+            key = (attempt.student_id, attempt.task_id, session.problem_round)
+            if key not in latest_seen:
+                latest_seen.add(key)
+                scores[attempt.student_id] += max(
+                    float(best_submission_scores.get(key, attempt.score)),
+                    float(attempt.score),
+                )
+    else:
+        question_ids = set().union(*assigned_question_ids.values()) if assigned_question_ids else set()
+        questions_by_id = {question.id: question for question in Question.objects.filter(id__in=question_ids)}
+        for student_id in sessions_by_id:
+            totals[student_id] = sum(
+                questions_by_id[question_id].points
+                for question_id in assigned_question_ids.get(student_id, set())
+                if question_id in questions_by_id
+            )
+        answers = Answer.objects.filter(
+            student_id__in=[student.id for student in roster], question_id__in=question_ids
+        ).select_related('question')
+        for answer in answers:
+            session = sessions_by_id.get(answer.student_id)
+            if not session or answer.question_id not in assigned_question_ids.get(answer.student_id, set()):
+                continue
+            if answer.selected_option or answer.text_answer.strip():
+                submission_counts[answer.student_id] += 1
+            if answer.awarded_points is not None:
+                scores[answer.student_id] += answer.awarded_points
+
+    snapshot = {}
+    visible_scores = []
+    for student in roster:
+        result = results_by_id.get(student.id)
+        has_session = student.id in sessions_by_id
+        if result:
+            score, total = result.score, result.total
+        elif has_session:
+            score, total = scores[student.id], totals.get(student.id, 0.0)
+        else:
+            score, total = None, None
+        snapshot[student.id] = {
+            'score': score,
+            'total': total,
+            'score_ready': has_session,
+            'submitted_at': result.submitted_at.isoformat() if result else '',
+            'submissions': submission_counts[student.id],
+            'problem_reset_count': sessions_by_id[student.id].problem_reset_count if has_session else 0,
+        }
+        if has_session:
+            visible_scores.append(score)
+
+    stats = {
+        'total_students': len(roster),
+        'participants': len(sessions_by_id),
+        'average_score': f'{sum(visible_scores) / len(visible_scores):.2f}' if visible_scores else '—',
+        'maximum_score': f'{max(visible_scores):.2f}' if visible_scores else '—',
+        'minimum_score': f'{min(visible_scores):.2f}' if visible_scores else '—',
+    }
+    return snapshot, stats
+
+
+@login_required
 def exam_results_view(request, exam_id):
     if not request.user.is_teacher():
         return redirect('student_dashboard')
@@ -1532,6 +1750,35 @@ def exam_results_view(request, exam_id):
         session.student_id: set(session.assigned_code_tasks.values_list('id', flat=True))
         for session in sessions_by_id.values()
     }
+    score_snapshot, stats = _exam_result_score_snapshot(
+        exam, roster, results_by_id, sessions_by_id,
+        assigned_question_ids, assigned_task_ids,
+    )
+    if request.GET.get('live') == '1':
+        live_warnings = defaultdict(int)
+        for violation in Violation.objects.filter(
+            exam=exam, student_id__in=student_ids
+        ).only('student_id', 'created_at'):
+            session = sessions_by_id.get(violation.student_id)
+            if not session or (session.warning_reset_at and violation.created_at <= session.warning_reset_at):
+                continue
+            live_warnings[violation.student_id] += 1
+        response = JsonResponse({
+            'now': timezone.now().isoformat(),
+            'stats': stats,
+            'students': [{
+                'id': student.id,
+                **score_snapshot[student.id],
+                'problem_reset_limit': problem_reset_limit(exam),
+                'blocked': bool(
+                    student.id in sessions_by_id
+                    and live_warnings[student.id] >= warning_limit(exam)
+                ),
+                'warnings': live_warnings[student.id],
+            } for student in roster],
+        })
+        response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        return response
     events_by_student = defaultdict(list)
     for event in ExamEvent.objects.filter(exam=exam, student_id__in=student_ids).order_by('-created_at'):
         session = sessions_by_id.get(event.student_id)
@@ -1556,9 +1803,8 @@ def exam_results_view(request, exam_id):
         })
 
     attempts_by_student = defaultdict(list)
-    current_task_ids = set().union(*assigned_task_ids.values()) if assigned_task_ids else set()
     for attempt in CodeSubmissionAttempt.objects.filter(
-        task__exam=exam, task_id__in=current_task_ids, student_id__in=student_ids
+        task__exam=exam, student_id__in=student_ids
     ).select_related('task').order_by('-submitted_at'):
         session = sessions_by_id.get(attempt.student_id)
         if not session or attempt.submitted_at < session.started_at:
@@ -1594,6 +1840,11 @@ def exam_results_view(request, exam_id):
     for student in roster:
         student.exam_result = results_by_id.get(student.id)
         student.exam_session = sessions_by_id.get(student.id)
+        snapshot = score_snapshot[student.id]
+        student.score_ready = snapshot['score_ready']
+        student.current_score = snapshot['score']
+        student.current_total = snapshot['total']
+        student.problem_reset_count = snapshot['problem_reset_count']
         student.is_online = bool(
             student.exam_session and student.exam_session.last_seen_at
             and student.exam_session.last_seen_at >= now - timedelta(seconds=45)
@@ -1610,7 +1861,10 @@ def exam_results_view(request, exam_id):
             student.exam_session
             and student.violation_count >= warning_limit(exam)
         )
-        student.submission_count = len(attempts_by_student[student.id]) + len(answers_by_student[student.id])
+        student.submission_count = max(
+            len(attempts_by_student[student.id]) + len(answers_by_student[student.id]),
+            snapshot['submissions'],
+        )
         activity = list(events_by_student[student.id]) + list(violations_by_student[student.id])
         if student.exam_session:
             activity.append({'date': student.exam_session.started_at, 'description': 'Started the exam'})
@@ -1622,14 +1876,6 @@ def exam_results_view(request, exam_id):
             key=lambda item: item['date'].timestamp() if item['date'] else 0, reverse=True,
         )
 
-    completed_scores = [student.exam_result.score for student in roster if student.exam_result]
-    stats = {
-        'total_students': len(roster),
-        'participants': sum(1 for student in roster if student.exam_session),
-        'average_score': f'{sum(completed_scores) / len(completed_scores):.2f}' if completed_scores else '—',
-        'maximum_score': f'{max(completed_scores):.2f}' if completed_scores else '—',
-        'minimum_score': f'{min(completed_scores):.2f}' if completed_scores else '—',
-    }
     return render(request, 'exam_results.html', {'exam': exam, 'results': roster, 'stats': stats})
 
 
@@ -1653,12 +1899,23 @@ def export_exam_results_view(request, exam_id):
         session.student_id: session
         for session in ExamSession.objects.filter(exam=exam, student_id__in=student_ids)
     }
+    assigned_question_ids = {
+        session.student_id: set(session.questions.values_list('id', flat=True))
+        for session in sessions.values()
+    }
+    assigned_task_ids = {
+        session.student_id: set(session.assigned_code_tasks.values_list('id', flat=True))
+        for session in sessions.values()
+    }
+    score_snapshot, score_stats = _exam_result_score_snapshot(
+        exam, students, results, sessions, assigned_question_ids, assigned_task_ids,
+    )
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = 'Results'
     sheet.append([f'{exam.title} — Exam results'])
-    sheet.append(['Total students', len(students), 'Participated', len(sessions)])
-    scores = [result.score for result in results.values()]
+    sheet.append(['Total students', len(students), 'Participated', score_stats['participants']])
+    scores = [item['score'] for item in score_snapshot.values() if item['score_ready']]
     sheet.append([
         'Average score', round(sum(scores) / len(scores), 2) if scores else '—',
         'Maximum score', max(scores) if scores else '—',
@@ -1669,31 +1926,18 @@ def export_exam_results_view(request, exam_id):
     for index, student in enumerate(students, 1):
         result = results.get(student.id)
         session = sessions.get(student.id)
-        student_task_ids = session.assigned_code_tasks.values_list('id', flat=True) if session else []
-        student_question_ids = session.questions.values_list('id', flat=True) if session else []
+        student_question_ids = assigned_question_ids.get(student.id, set())
         warning_query = Violation.objects.filter(student=student, exam=exam)
         if session and session.warning_reset_at:
             warning_query = warning_query.filter(created_at__gt=session.warning_reset_at)
-        attempts_query = CodeSubmissionAttempt.objects.filter(
-            task__exam=exam, task_id__in=student_task_ids, student=student
-        )
-        answers_query = Answer.objects.filter(
-            question__exam=exam, question_id__in=student_question_ids, student=student
-        ).filter(Q(text_answer__gt='') | Q(selected_option__gt=''))
-        if session:
-            attempts_query = attempts_query.filter(submitted_at__gte=session.started_at)
-        else:
-            attempts_query = attempts_query.none()
-            answers_query = answers_query.none()
-        attempts_count = attempts_query.count()
-        answers_count = answers_query.count()
+        snapshot = score_snapshot[student.id]
         sheet.append([
             index, student.get_full_name() or student.username, student.username,
-            'Submitted' if result else ('Participated' if session else 'Not started'),
+            'Submitted' if result else ('In progress' if session else 'Not started'),
             timezone.localtime(session.started_at).strftime('%Y-%m-%d %H:%M') if session else '',
             timezone.localtime(student.last_login).strftime('%Y-%m-%d %H:%M') if student.last_login else '',
-            warning_query.count(), attempts_count + answers_count,
-            result.score if result else '', result.total if result else '',
+            warning_query.count(), snapshot['submissions'],
+            snapshot['score'] if snapshot['score_ready'] else '', snapshot['total'] if snapshot['score_ready'] else '',
             timezone.localtime(result.submitted_at).strftime('%Y-%m-%d %H:%M') if result else '',
         ])
 
@@ -1721,7 +1965,7 @@ def export_exam_results_view(request, exam_id):
                 details += f' · {event.score:g}/{event.max_score:g} points'
             history.append([student_name, 'Activity', timezone.localtime(event.created_at).strftime('%Y-%m-%d %H:%M:%S'), description, details])
         for attempt in CodeSubmissionAttempt.objects.filter(
-            student=student, task__exam=exam, task_id__in=student_task_ids
+            student=student, task__exam=exam
         ).filter(submitted_at__gte=session.started_at if session else timezone.now()).select_related('task').order_by('submitted_at'):
             history.append([
                 student_name, 'Submission', timezone.localtime(attempt.submitted_at).strftime('%Y-%m-%d %H:%M:%S'),
@@ -1810,6 +2054,8 @@ def exam_presence_view(request, exam_id):
         'ok': True,
         'warning_count': current_warning_count(request.user, session.exam, session),
         'warning_limit': warning_limit(session.exam),
+        'problem_reset_count': session.problem_reset_count,
+        'problem_reset_limit': problem_reset_limit(session.exam),
         'blocked': student_is_warning_blocked(request.user, session.exam, session),
     })
 
@@ -1863,9 +2109,13 @@ def run_code_view(request, exam_id):
         return JsonResponse({'error': 'Code is too long.'}, status=400)
     visible_tests = list(task.test_cases.filter(is_hidden=False).order_by('id'))
     results = []
+    complexity_samples = []
+    complexity_timed_out = False
     passed = 0
     for case_no, test in enumerate(visible_tests, 1):
-        output, error = run_code(code, test.input_data, language)
+        output, error, elapsed = run_code_timed(code, test.input_data, language)
+        complexity_samples.append((test.input_data, elapsed))
+        complexity_timed_out = complexity_timed_out or error == 'Time limit exceeded'
         ok = not error and output == test.expected_output.strip()
         passed += int(ok)
         if error:
@@ -1888,11 +2138,22 @@ def run_code_view(request, exam_id):
             'input': public_input,
             'expected_output': test.expected_output,
             'actual_output': output,
-            'error': error[:16000],
+            'error': complexity_timeout_message(task.time_complexity) if (
+                error == 'Time limit exceeded' and exam.enforce_time_complexity and task.time_complexity
+            ) else error[:16000],
             'diagnostic_truncated': len(error) > 16000,
         })
     ExamEvent.objects.create(student=request.user, exam=exam, kind='run', task_number=task_number(exam, task), passed=passed, total=len(visible_tests))
-    return JsonResponse({'results': results, 'passed': passed, 'total': len(visible_tests)})
+    complexity_error = ''
+    if exam.enforce_time_complexity and task.time_complexity:
+        complexity_error = (
+            complexity_timeout_message(task.time_complexity)
+            if complexity_timed_out else assess_time_complexity(task, complexity_samples, language)
+        )
+    return JsonResponse({
+        'results': results, 'passed': passed, 'total': len(visible_tests),
+        'complexity_error': complexity_error,
+    })
 
 @login_required
 @require_POST
@@ -1934,24 +2195,153 @@ def submit_task_view(request, exam_id):
 
     assigned_tasks = list(session.assigned_code_tasks.all())
     task_max = effective_task_max_score(exam, assigned_tasks, task)
+    hidden_total = task.test_cases.filter(is_hidden=True).count()
     is_untouched_starter = not code.strip() or code.strip() == task.starter_code.strip()
+    complexity_error = ''
     if is_untouched_starter:
         passed, count = 0, 0
+        hidden_case_results = [
+            {
+                'case': case_no, 'passed': False, 'verdict': 'Not run',
+                'reason': 'Add or change your code before submitting this task.',
+            }
+            for case_no in range(1, hidden_total + 1)
+        ]
     else:
-        passed, count = check_task(task, code, language=language)
-    earned = task_max * passed / count if count else 0.0
+        passed, count, complexity_error, hidden_case_results = check_task(
+            task, code, language=language,
+            enforce_complexity=exam.enforce_time_complexity,
+        )
+    current_score = task_max * passed / count if count else 0.0
+    attempt_total = count or hidden_total
 
-    CodeSubmissionAttempt.objects.create(student=request.user, task=task, code=code, language=language, passed=passed, total=count, score=earned)
-    CodeSubmission.objects.update_or_create(
-        student=request.user, task=task,
-        defaults={'code': code, 'language': language, 'passed': passed, 'total': count, 'score': earned},
+    previous_best_attempt = CodeSubmissionAttempt.objects.filter(
+        student=request.user, task=task, submitted_at__gte=session.started_at,
+        problem_round=session.problem_round,
+    ).order_by('-score', '-submitted_at', '-id').first()
+    previous_best = None
+    if previous_best_attempt:
+        stored_submission = CodeSubmission.objects.filter(
+            student=request.user, task=task, problem_round=session.problem_round,
+        ).first()
+        if stored_submission and stored_submission.score >= previous_best_attempt.score:
+            previous_best = stored_submission
+        else:
+            previous_best, _ = CodeSubmission.objects.update_or_create(
+                student=request.user, task=task,
+                defaults={
+                    'code': previous_best_attempt.code,
+                    'language': previous_best_attempt.language,
+                    'passed': previous_best_attempt.passed,
+                    'total': previous_best_attempt.total,
+                    'score': previous_best_attempt.score,
+                    'problem_round': session.problem_round,
+                },
+            )
+
+    CodeSubmissionAttempt.objects.create(
+        student=request.user, task=task, code=code, language=language,
+        passed=passed, total=attempt_total, score=current_score,
+        problem_round=session.problem_round,
     )
+    if previous_best and current_score < previous_best.score:
+        best_submission = previous_best
+    else:
+        best_submission, _ = CodeSubmission.objects.update_or_create(
+            student=request.user, task=task,
+            defaults={
+                'code': code, 'language': language, 'passed': passed,
+                'total': attempt_total, 'score': current_score,
+                'problem_round': session.problem_round,
+            },
+        )
+    best_score = float(best_submission.score)
+
+    session_attempted_task_ids = CodeSubmissionAttempt.objects.filter(
+        student=request.user,
+        task__in=assigned_tasks,
+        submitted_at__gte=session.started_at,
+        problem_round=session.problem_round,
+    ).values_list('task_id', flat=True).distinct()
+    total_score = sum(CodeSubmission.objects.filter(
+        student=request.user, task_id__in=session_attempted_task_ids,
+        problem_round=session.problem_round,
+    ).values_list('score', flat=True))
+    total_max = sum(effective_task_max_score(exam, assigned_tasks, item) for item in assigned_tasks)
+    current_hidden_passed = sum(1 for case in hidden_case_results if case['passed'])
+
     ExamEvent.objects.create(
     student=request.user, exam=exam, kind='submit_task',
-    task_number=task_number(exam, task), passed=passed, total=count,
-    score=earned, max_score=task_max,
+    task_number=task_number(exam, task), passed=passed, total=attempt_total,
+    score=current_score, max_score=task_max,
     )
-    return JsonResponse({'task_id': task.id, 'accepted': bool(count and passed == count), 'score': round(earned, 2), 'max': round(task_max, 2)})
+    return JsonResponse({
+        'task_id': task.id,
+        'accepted': bool(count and passed == count and not complexity_error),
+        'score': round(current_score, 2), 'max': round(task_max, 2),
+        'best_score': round(best_score, 2),
+        'best_passed': best_submission.passed,
+        'best_total': best_submission.total,
+        'total_score': round(total_score, 2),
+        'total_max': round(total_max, 2),
+        'time_limit_error': complexity_error,
+        'hidden_passed': current_hidden_passed,
+        'hidden_total': hidden_total,
+        'hidden_results': hidden_case_results,
+    })
+
+@login_required
+@require_POST
+def reset_problem_list_view(request, exam_id):
+    if request.user.role != 'student':
+        return JsonResponse({'error': 'Not allowed.'}, status=403)
+    exam = get_object_or_404(
+        student_accessible_exams(request.user), id=exam_id, exam_type='code'
+    )
+    if ExamResult.objects.filter(student=request.user, exam=exam).exists() or not exam.is_open(grace_seconds=30):
+        return JsonResponse({'error': 'This exam is closed.'}, status=403)
+
+    with transaction.atomic():
+        session = get_object_or_404(
+            ExamSession.objects.select_for_update(), student=request.user, exam=exam,
+        )
+        if student_is_warning_blocked(request.user, exam, session):
+            return JsonResponse({'error': 'You are blocked until your teacher resets your warnings.'}, status=423)
+        limit = problem_reset_limit(exam)
+        if session.problem_reset_count >= limit:
+            return JsonResponse({'error': 'You have used all problem-list resets allowed for this exam.'}, status=429)
+
+        pool = list(exam.code_tasks.filter(content_version=exam.content_version, is_archived=False))
+        by_points = {}
+        for task in pool:
+            by_points.setdefault(format(float(task.points), 'g'), []).append(task)
+
+        chosen = []
+        distribution = exam.task_distribution or {}
+        for points_key, point_tasks in by_points.items():
+            try:
+                requested = max(0, int(distribution.get(points_key, len(point_tasks))))
+            except (TypeError, ValueError):
+                requested = 0
+            target = min(requested, len(point_tasks))
+            if not target:
+                continue
+            chosen.extend(random.sample(point_tasks, target))
+
+        if not chosen:
+            return JsonResponse({'error': 'No problems are configured for this exam.'}, status=409)
+        session.assigned_code_tasks.set(chosen)
+        session.problem_reset_count += 1
+        session.problem_round += 1
+        session.save(update_fields=['problem_reset_count', 'problem_round'])
+
+    return JsonResponse({
+        'ok': True,
+        'problem_reset_count': session.problem_reset_count,
+        'problem_reset_limit': limit,
+        'redirect_url': reverse('start_exam', args=[exam.id]) + '?problem_reset=1',
+    })
+
 
 @login_required
 @require_POST
@@ -1970,6 +2360,26 @@ def reset_student_warnings_view(request, exam_id, student_id):
         session.warning_reset_at = timezone.now()
         session.save(update_fields=['warning_reset_at'])
     messages.success(request, f'Warnings reset for {student.get_full_name() or student.username}.')
+    return redirect('exam_results', exam_id=exam.id)
+
+
+@login_required
+@require_POST
+def reset_student_problem_resets_view(request, exam_id, student_id):
+    if not request.user.is_teacher():
+        return redirect('dashboard')
+    exam = get_object_or_404(Exam, id=exam_id, created_by=request.user, exam_type='code')
+    students = User.objects.filter(
+        id=student_id, role='student', student_groups__exams=exam,
+    )
+    if exam.restrict_to_selected_students:
+        students = students.filter(allowed_exams=exam)
+    student = get_object_or_404(students)
+    session = ExamSession.objects.filter(student=student, exam=exam).first()
+    if session:
+        session.problem_reset_count = 0
+        session.save(update_fields=['problem_reset_count'])
+    messages.success(request, f'Problem-list resets were reset for {student.get_full_name() or student.username}.')
     return redirect('exam_results', exam_id=exam.id)
 
 
@@ -2408,6 +2818,8 @@ def teacher_live_feed_view(request):
             'student': name(s.student), 'exam': s.exam.title,
             'warnings': warn_counts.get(key, 0),
             'max': warning_limit(s.exam),
+            'problem_resets': s.problem_reset_count,
+            'problem_reset_limit': problem_reset_limit(s.exam) if s.exam.exam_type == 'code' else None,
             'blocked': warn_counts.get(key, 0) >= warning_limit(s.exam),
             'last_seen': s.last_seen_at.isoformat(),
         })

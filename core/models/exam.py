@@ -21,6 +21,9 @@ class Exam(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, limit_choices_to={'role': 'teacher'})
     duration_minutes = models.IntegerField(default=60, verbose_name="Duration (minutes)")
     max_warnings = models.IntegerField(default=3, verbose_name="Maximum warning limit")
+    max_problem_resets = models.PositiveIntegerField(
+        default=3, verbose_name="Maximum problem-list resets per student"
+    )
     questions_per_student = models.PositiveIntegerField(default=10, verbose_name="Questions per student")
     task_distribution = models.JSONField(default=dict, blank=True, verbose_name="Code task distribution by score")
     content_version = models.PositiveIntegerField(default=1, verbose_name="Active exam content version")
@@ -28,6 +31,9 @@ class Exam(models.Model):
     maximum_score = models.FloatField(null=True, blank=True, verbose_name="Maximum exam score")
     allow_copy_paste = models.BooleanField(default=True, verbose_name="Allow copy and paste")
     hide_task_titles = models.BooleanField(default=False, verbose_name="Hide task titles")
+    enforce_time_complexity = models.BooleanField(
+        default=False, verbose_name="Enforce task time complexity limits"
+    )
     source_file = models.FileField(
         upload_to="exam_files/",
         null=True,

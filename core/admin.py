@@ -24,7 +24,7 @@ class QuestionAdmin(admin.ModelAdmin):
 
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ('title', 'created_by', 'duration_minutes', 'max_warnings')
+    list_display = ('title', 'created_by', 'duration_minutes', 'max_warnings', 'max_problem_resets')
 
 @admin.register(Ticket)
 class TicketAdmin(admin.ModelAdmin):

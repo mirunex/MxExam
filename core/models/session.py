@@ -33,6 +33,9 @@ class ExamSession(models.Model):
     )
     content_version = models.PositiveIntegerField(default=1, verbose_name="Assigned content version")
     warning_reset_at = models.DateTimeField(null=True, blank=True, verbose_name="Warnings reset at")
+    problem_reset_count = models.PositiveIntegerField(default=0, verbose_name="Problem-list resets used")
+    problem_round = models.PositiveIntegerField(default=0, verbose_name="Current problem-list round")
+    seen_code_task_ids = models.JSONField(default=list, blank=True, verbose_name="Previously assigned code problems")
     started_at = models.DateTimeField(auto_now_add=True, verbose_name="Start time")
     last_seen_at = models.DateTimeField(null=True, blank=True, verbose_name="Last activity")
 
