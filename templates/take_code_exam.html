@@ -1084,17 +1084,29 @@ languageSelect.addEventListener('change', async function () {
         try {
           const response = await fetch(resetProblemListBtn.dataset.url, {
             method: 'POST',
-            headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+            headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            credentials: 'same-origin',
           });
-          const data = await response.json();
+          const responseText = await response.text();
+          let data;
+          try {
+            data = JSON.parse(responseText);
+          } catch (_) {
+            const errorPage = new DOMParser().parseFromString(responseText, 'text/html');
+            const serverTitle = errorPage.querySelector('h1')?.textContent?.trim()
+              || errorPage.querySelector('title')?.textContent?.trim()
+              || 'Non-JSON response';
+            throw new Error(`Server returned HTTP ${response.status}: ${serverTitle}. Check the PythonAnywhere error log.`);
+          }
           if (!response.ok || data.error) {
-            notify(data.error || 'Could not reset the problem list.', 'bad');
+            notify(`Reset failed (HTTP ${response.status}): ${data.error || 'Could not reset the problem list.'}`, 'bad');
             resetProblemListBtn.disabled = {{ problem_reset_count }} >= {{ problem_reset_limit }};
             return;
           }
+          if (!data.redirect_url) throw new Error('The server did not return a page to open after reset.');
           window.location.assign(data.redirect_url);
         } catch (e) {
-          notify('Could not connect to the server.', 'bad');
+          notify(e.message || 'Could not connect to the server.', 'bad');
           resetProblemListBtn.disabled = false;
         }
       });
