@@ -4,6 +4,20 @@ import re
 
 HARNESS = "#HARNESS\n"
 MAX_TESTS = 12
+TIME_COMPLEXITY_ALIASES = {
+    'o(1)': 'O(1)', '1': 'O(1)',
+    'o(logn)': 'O(log n)', 'o(log n)': 'O(log n)', 'logn': 'O(log n)',
+    'o(n)': 'O(n)', 'n': 'O(n)',
+    'o(nlogn)': 'O(n log n)', 'o(n logn)': 'O(n log n)', 'o(n log n)': 'O(n log n)',
+    'o(n^2)': 'O(n^2)', 'o(n²)': 'O(n^2)', 'o(n*n)': 'O(n^2)',
+    'o(n^3)': 'O(n^3)', 'o(n³)': 'O(n^3)', 'o(n*n*n)': 'O(n^3)',
+}
+
+
+def normalize_time_complexity(value):
+    raw = str(value or '').strip().lower().replace('²', '^2').replace('³', '^3')
+    compact = re.sub(r'\s+', '', raw)
+    return TIME_COMPLEXITY_ALIASES.get(raw) or TIME_COMPLEXITY_ALIASES.get(compact)
 
 
 def _norm(s):
@@ -59,6 +73,15 @@ def parse_tasks_excel(file):
         i = col.get(_norm(name))
         return row[i] if i is not None and i < len(row) else None
 
+    def get_complexity(row):
+        for name in (
+            'Vaxt mürəkkəbliyi (ixtiyari)', 'Vaxt mürəkkəbliyi',
+            'Time complexity (ixtiyari)', 'Time complexity', 'Complexity',
+        ):
+            if _norm(name) in col:
+                return get(row, name)
+        return None
+
     tasks = []
     for n, row in enumerate(rows[1:], start=2):
         if not any(c not in (None, '') for c in row):
@@ -98,6 +121,10 @@ def parse_tasks_excel(file):
         hidden_in = [_nl(get(row, f"Gizli test {k} giriş")) for k in (1, 2, 3)]
         hidden_out = [_nl(get(row, f"Gizli test {k} çıxış (ixtiyari)")) for k in (1, 2, 3)]
         generator = _nl(get(row, "Giriş generatoru (ixtiyari)"))
+        complexity_raw = _s(get_complexity(row)).strip()
+        time_complexity = normalize_time_complexity(complexity_raw)
+        if complexity_raw and not time_complexity:
+            errors.append(f"{pref}: Time complexity must be O(1), O(log n), O(n), O(n log n), O(n^2), or O(n^3).")
 
         if sample == '' and kind == 'sinif':
             errors.append(f"{pref}: The sample input (test harness) is required for class-based tasks.")
@@ -133,6 +160,7 @@ def parse_tasks_excel(file):
             'points': points,
             'entries': entries[:MAX_TESTS],     # (giriş, çıxış|None, gizlidir)
             'generator': generator,
+            'time_complexity': time_complexity or '',
         })
 
     if not tasks and not errors:
@@ -281,6 +309,10 @@ def _parse_academy(ws):
         examples = _nl(get(row, "Examples"))
         ref = _nl(get(row, "Solution"))
         gen = _nl(get(row, "Test Cases"))
+        complexity_raw = _s(get(row, 'Time complexity', 'Time Complexity', 'Complexity', 'Vaxt mürəkkəbliyi')).strip()
+        time_complexity = normalize_time_complexity(complexity_raw)
+        if complexity_raw and not time_complexity:
+            errors.append(f"{pref}: Time complexity must be O(1), O(log n), O(n), O(n log n), O(n^2), or O(n^3).")
         try:
             points = float(_s(get(row, "Score")).replace(',', '.'))
             if points <= 0:
@@ -301,6 +333,7 @@ def _parse_academy(ws):
             'description_ru': _with_examples(d_ru, examples, 'ru'),
             'starter_code': _nl(get(row, "Starter Code")), 'reference_code': ref, 'points': points,
             'entries': entries, 'generator': _academy_generator(gen),
+            'time_complexity': time_complexity or '',
         })
     if not tasks and not errors:
         errors.append("No tasks were found.")

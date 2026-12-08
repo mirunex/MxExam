@@ -74,6 +74,7 @@
 </style>
 <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
+<link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
 </head>
 <body class="mx-body">
 {% include '_student_notifications.html' %}
@@ -118,6 +119,7 @@
       <small>ACTIVE EXAM</small>
       <h1>{{ exam.title }}</h1>
       <p>{{ exam.description|default:"Read each exam question carefully." }}</p>
+      <div class="small text-white-50 mt-2" id="answerSaveStatus" role="status" aria-live="polite">Answers save automatically</div>
     </section>
 
     <form id="examForm" method="post" data-total-questions="{{ questions|length }}" data-warning-blocked="{{ warning_blocked|yesno:'true,false' }}">
@@ -175,9 +177,56 @@
     document.getElementById('progressBar').style.width = (total ? answered / total * 100 : 0) + '%';
   }
 
+  const answerSaveStatus = document.getElementById('answerSaveStatus');
+  const saveUrl = "{% url 'save_exam_answer' exam.id %}";
+  const csrfToken = form.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+  const saveTimers = new Map();
+  const saveChains = new Map();
+  let activeSaves = 0;
+
+  function scheduleAnswerSave(input) {
+    const questionId = String(input.dataset.q || '');
+    if (!questionId) return;
+    window.clearTimeout(saveTimers.get(questionId));
+    saveTimers.set(questionId, window.setTimeout(() => {
+      const previous = saveChains.get(questionId) || Promise.resolve();
+      const saving = previous.catch(() => {}).then(async () => {
+        const current = form.querySelector(`[data-q="${questionId}"]`);
+        const answer = current?.type === 'radio'
+          ? (form.querySelector(`input[name="question_${questionId}"]:checked`)?.value || '')
+          : (current?.value || '');
+        activeSaves++;
+        answerSaveStatus.textContent = 'Saving answers…';
+        answerSaveStatus.classList.remove('text-success', 'text-danger');
+        try {
+          const response = await fetch(saveUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ question_id: Number(questionId), answer }),
+            credentials: 'same-origin',
+          });
+          const data = await response.json();
+          if (!response.ok || !data.saved) throw new Error(data.error || 'Answer could not be saved.');
+          if (activeSaves === 1) {
+            answerSaveStatus.textContent = 'All answers saved';
+            answerSaveStatus.classList.add('text-success');
+          }
+        } catch (error) {
+          answerSaveStatus.textContent = error.message || 'Could not save answers. Check your connection.';
+          answerSaveStatus.classList.add('text-danger');
+        } finally {
+          activeSaves = Math.max(0, activeSaves - 1);
+        }
+      });
+      saveChains.set(questionId, saving);
+    }, 350));
+  }
+
   form.querySelectorAll('input[type="radio"], textarea').forEach(function (i) {
     i.addEventListener('input', updateProgress);
     i.addEventListener('change', updateProgress);
+    i.addEventListener('input', function () { scheduleAnswerSave(i); });
+    i.addEventListener('change', function () { scheduleAnswerSave(i); });
   });
 
   function notify(text, kind) {

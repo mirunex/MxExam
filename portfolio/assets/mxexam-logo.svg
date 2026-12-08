@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">MxExam</title>
+  <defs>
+    <linearGradient id="g" x1="18" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e4caff"/><stop offset=".52" stop-color="#a879f4"/><stop offset="1" stop-color="#7134d6"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#g)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="6" d="M64 8 112 20v38c0 29-19 49-48 62C35 107 16 87 16 58V20L64 8Z"/>
+    <path stroke-width="5" d="m31 34 33 15 33-15v20L64 69 31 54V34Zm0 31 33 15 33-15v15L64 96 31 80V65Z"/>
+    <path stroke-width="3.5" d="m42 25 22 12 22-12M46 22l18 10 18-10"/>
+    <path stroke-width="5" d="m14 71-8 9 8 9m100-18 8 9-8 9"/>
+    <path stroke-width="4" d="m25 75 7 7 12-14"/>
+  </g>
+</svg>
