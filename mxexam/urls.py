@@ -4,12 +4,13 @@ from django.contrib.auth import views as auth_views
 from core import views
 
 urlpatterns = [
+    path('student', views.student_login_view, name='student_login'),
+    path('teacher', views.teacher_login_view, name='teacher_login'),
+    path('admin', views.admin_login_view, name='admin_login'),
+    path('superadmin', views.superadmin_login_view, name='superadmin_login'),
     path('admin/', admin.site.urls),
     
     # Giriş ve Çıxış
-    path('login/', views.user_login_view, name='login'),
-    path('admin-login/', views.admin_login_view, name='admin_login'),
-    path('superadmin-login/', views.superadmin_login_view, name='superadmin_login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
     
     # Paneller
@@ -17,6 +18,9 @@ urlpatterns = [
     path('home/', views.dashboard_view, name='home'),
     path('teacher/', views.teacher_dashboard, name='teacher_dashboard'),
     path('student/', views.student_dashboard, name='student_dashboard'),
+    path('student/exams/', views.student_dashboard, name='student_exams'),
+    path('student/results/', views.student_dashboard, name='student_results'),
+    path('student/profile/', views.student_dashboard, name='student_profile'),
     path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),
     path('superadmin/institutions/new/', views.institution_create_view, name='institution_create'),
     path('superadmin/institutions/<int:institution_id>/add-admin/', views.institution_admin_create_view, name='institution_admin_create'),

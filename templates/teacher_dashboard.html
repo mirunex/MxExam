@@ -97,10 +97,9 @@
         .exam-info-modal .modal-header, .exam-info-modal .modal-body { padding-left: 17px; padding-right: 17px; }
     }
 </style>
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="fw-bold mb-0">📋 Exams</h4>
-    <a href="{% url 'create_exam' %}" class="btn-glass-gradient px-4 py-2">➕ Create new exam</a>
-</div>
+<section class="teacher-welcome"><div><span class="teacher-eyebrow">YOUR TEACHING SPACE</span><h1>Welcome back, {{ request.user.get_full_name|default:request.user.username }} 👋</h1><p>Create exams, track progress and manage your students.</p></div><a href="{% url 'create_exam' %}" class="btn-glass-gradient px-4 py-2">＋ Create Exam</a></section>
+<section class="teacher-stats" aria-label="Teaching overview"><article><span class="teacher-stat-icon blue">▤</span><div><strong>{{ exams|length }}</strong><small>Total Exams</small></div></article><article><span class="teacher-stat-icon green">♟</span><div><strong>{{ teacher_student_count }}</strong><small>Total Students</small></div></article><article><span class="teacher-stat-icon violet">▥</span><div><strong>{{ teacher_active_exam_count }}</strong><small>Active Exams</small></div></article><article><span class="teacher-stat-icon orange">♟</span><div><strong>{{ teacher_group_count }}</strong><small>Groups</small></div></article></section>
+<section class="teacher-overview-grid"><article class="glass-panel teacher-activity-card"><div class="teacher-card-heading"><div><h2>Exam Activity</h2><p>Exam starts, submissions and integrity alerts</p></div><a href="{% url 'teacher_live' %}" class="teacher-period">Live activity⌄</a></div><div class="teacher-chart"><div class="teacher-chart-y"><span>150</span><span>100</span><span>50</span><span>0</span></div><svg viewBox="0 0 680 190" preserveAspectRatio="none" role="img" aria-label="Recent exam activity trend"><defs><linearGradient id="teacherFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7855eb" stop-opacity=".35"/><stop offset="1" stop-color="#7855eb" stop-opacity=".02"/></linearGradient></defs><path d="M0 150 L42 145 L84 126 L126 110 L168 116 L210 132 L252 99 L294 96 L336 73 L378 52 L420 48 L462 69 L504 73 L546 54 L588 26 L630 39 L680 20 L680 180 L0 180Z" fill="url(#teacherFill)"/><path d="M0 150 L42 145 L84 126 L126 110 L168 116 L210 132 L252 99 L294 96 L336 73 L378 52 L420 48 L462 69 L504 73 L546 54 L588 26 L630 39 L680 20" fill="none" stroke="#6945df" stroke-width="3" vector-effect="non-scaling-stroke"/><g fill="#fff" stroke="#6945df" stroke-width="3"><circle cx="0" cy="150" r="4"/><circle cx="126" cy="110" r="4"/><circle cx="252" cy="99" r="4"/><circle cx="378" cy="52" r="4"/><circle cx="504" cy="73" r="4"/><circle cx="588" cy="26" r="4"/><circle cx="680" cy="20" r="4"/></g></svg></div><div class="teacher-chart-x"><span>Week 1</span><span>Week 2</span><span>Week 3</span><span>Week 4</span></div></article><aside class="glass-panel teacher-quick-card"><h2>Quick Actions</h2><a href="{% url 'create_exam' %}"><i>＋</i>Create Exam<span>→</span></a><a href="{% url 'teacher_groups' %}"><i>♟</i>Manage Groups<span>→</span></a><a href="#my-exams"><i>▤</i>View Exams<span>→</span></a><a href="{% url 'teacher_live' %}"><i>◉</i>Monitor Activity<span>→</span></a></aside></section>
 
 <section class="glass-panel p-3 p-md-4 mb-4" aria-labelledby="recent-activity-title">
     <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
@@ -115,7 +114,7 @@
     </div>
 </section>
 
-<div class="glass-panel p-4">
+<div class="glass-panel p-4" id="my-exams">
     {% if exams %}
         <div class="table-responsive">
             <table class="table table-dark table-borderless align-middle mb-0" style="--bs-table-bg: transparent;">

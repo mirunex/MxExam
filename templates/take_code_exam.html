@@ -220,18 +220,20 @@
 <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
 <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
 <link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
+<link rel="stylesheet" href="{% static 'css/exam-session.css' %}?v=20261210-toolbar-cards-fit">
 </head>
-<body class="mx-body">
+<body class="mx-body mx-exam-session-page">
 {% include '_student_notifications.html' %}
 <form id="examForm" method="post" data-warning-blocked="{{ warning_blocked|yesno:'true,false' }}">
   {% csrf_token %}
   <input type="hidden" name="active_task_ids" id="activeTaskIds" value="">
   <div class="page">
-    <header class="card topbar">
-      <div class="brand">MxExam</div>
-      <div class="sep"></div>
-      <div class="ttl">{{ exam.title }}</div>
-      {% include 'includes/site_language_picker.html' %}
+    <header class="card topbar exam-workspace-header">
+      <div class="exam-header-main"><div class="exam-brand-line"><img class="exam-brand-logo" src="{% static 'images/mxexam-logo.svg' %}" alt="MxExam"><span class="brand">MxExam</span><span class="exam-environment-badge"><i></i> Examination environment</span></div><h1>{{ exam.title }} — {{ selected_language|title }} Programming (Exam #{{ exam.id }})</h1><p>Tapşırıqları diqqətlə oxuyun və cavablarınızı yadda saxlamağı unutmayın.</p></div>
+      <section class="exam-header-timer" id="timerBox" aria-live="polite"><span class="exam-metric-label">Vaxt qalıb</span><strong id="timer">--:--</strong><div class="exam-current-score"><span>Cari bal</span><strong><b id="totalScore">0</b><i> / </i><span id="maxScore2">0</span></strong></div></section>
+      <div class="exam-header-user"><span class="exam-user-avatar">{{ request.user.username|first|upper }}</span><span><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>{{ request.user.student_groups.first.name|default:"Tələbə" }}</small></span></div>
+      <button type="submit" class="btn submit exam-finish-button">İmtahanı bitir <span aria-hidden="true">→</span></button>
+      <div class="exam-header-secondary"><span class="exam-task-total">Tapşırıq <b id="headerCurrentTask">1</b> / {{ tasks|length }} <i>·</i> Maksimum bal <b id="maxScore">0</b></span><div class="exam-header-tools"><span class="exam-counter exam-reset-counter">Problem-list resets <b id="problemResetCount">{{ problem_reset_count }} / {{ problem_reset_limit }}</b></span><span class="exam-counter exam-warning-counter">Warnings <b id="warnCount">{{ warning_count }} / {{ warning_limit }}</b></span>{% include 'includes/site_language_picker.html' %}</div></div>
     </header>
   </div>
 
@@ -239,28 +241,11 @@
 
     <!-- LEFT SIDEBAR -->
     <aside class="side">
-      <section class="card pnl">
-        <h3>Exam <button type="submit" class="btn finish">Finish exam</button></h3>
-        <div class="row"><span class="k">Name</span><span class="v">{{ exam.title }}</span></div>
-        <div class="row"><span class="k">Maximum score</span><span class="v" id="maxScore">0</span></div>
-        <div class="row timer-row" id="timerBox"><span class="k">Time remaining</span><b id="timer">--:--</b></div>
+      <section class="card pnl notifications-panel">
+        <h3><span>Bildirişlər</span><button type="button" id="toggleNotifications" class="notifications-toggle" aria-label="Bildirişləri yığışdır" aria-expanded="true">⌃</button></h3>
+        <ul class="notes" id="notes" aria-live="polite"><li class="notification-empty">İmtahan bildirişləri burada görünəcək.</li></ul>
       </section>
-
-      <section class="card pnl">
-        <h3>Student information</h3>
-        <div class="row"><span class="k">Name</span><span class="v">{{ request.user.get_full_name|default:request.user.username }}</span></div>
-        <div class="row ok"><span class="k">Score</span><span><b id="totalScore">0</b> / <span id="maxScore2">0</span></span></div>
-        <div class="row ok"><span class="k">Solved</span><b id="solvedCount">0 / {{ tasks|length }}</b></div>
-        <div class="row warnrow"><span class="k">Warnings</span><b id="warnCount">{{ warning_count }} / {{ warning_limit }}</b></div>
-        <div class="row warnrow"><span class="k">Problem resets</span><b id="problemResetCount">{{ problem_reset_count }} / {{ problem_reset_limit }}</b></div>
-      </section>
-
-      <section class="card pnl">
-        <h3>Notifications</h3>
-        <ul class="notes" id="notes"></ul>
-      </section>
-
-      <ul class="tasks" hidden>
+      <span id="solvedCount" hidden>0 / {{ tasks|length }}</span>      <ul class="tasks" hidden>
         {% for task in tasks %}
           <li class="st-item" id="st{{ task.id }}" data-id="{{ task.id }}"
               data-points="{{ task.max_score|stringformat:'f' }}"
@@ -275,8 +260,8 @@
     <!-- MAIN CONTENT -->
     <main>
       {% if tasks %}
-      <section class="card pnl" style="position:relative;z-index:60">
-        <h3>Select a task to solve</h3>
+      <section class="card pnl task-picker-card" style="position:relative;z-index:60">
+        <h3 class="task-picker-heading">Select a task to solve</h3>
         <div class="selrow">
           <select id="taskSelect">
             {% for task in tasks %}
@@ -331,7 +316,8 @@
       {% endfor %}
 
       {% if tasks %}
-        <section class="card toolbar">
+        <section class="code-workbench">
+        <section class="card toolbar code-toolbar">
           <div class="toolbar-language">
             <div class="language-picker">
               <span class="chip" id="languageLabel">Code language</span>
@@ -356,12 +342,10 @@
           </div>
           <div class="btns">
             <button type="button" class="btn reset" id="resetBtn">Reset code</button>
-            <button type="button" class="btn run" id="runBtn"><span aria-hidden="true">&#9654;</span><span>Run public tests</span></button>
-            <button type="button" class="btn submit" id="submitBtn">Submit task</button>
           </div>
         </section>
 
-        <div class="editor-wrap">
+        <section class="editor-panel"><div class="editor-wrap">
           <div id="gutter">1</div>
           <div class="code-area" id="codeArea">
             <div class="code-inner">
@@ -369,7 +353,8 @@
               <textarea id="editor" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
             </div>
           </div>
-        </div>
+        </div><div class="editor-footer"><span class="editor-ready"><i></i> Code editor ready</span><div class="editor-footer-actions"><button type="button" class="btn run" id="runBtn"><span aria-hidden="true">&#9654;</span><span>Run public tests</span></button><button type="button" class="btn submit" id="submitBtn">Submit task <span aria-hidden="true">→</span></button></div></div></section>
+        </section>
 
         <div id="results"><div class="info">Results will appear here.</div></div>
       {% endif %}
@@ -398,11 +383,8 @@
 
   /* ---------- Notifications ---------- */
   function notify(text, kind) {
-    if (window.mxStudentNotify) {
-      window.mxStudentNotify(text, kind);
-      return;
-    }
-    const li = document.createElement('li');
+    if (window.mxStudentNotify) window.mxStudentNotify(text, kind);
+const li = document.createElement('li');
     if (kind) li.className = kind;
     const now = new Date();
     const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -410,9 +392,19 @@
     const sm = document.createElement('small');
     sm.textContent = time;
     li.appendChild(sm);
+    notesEl.querySelector(".notification-empty")?.remove();
     notesEl.insertBefore(li, notesEl.firstChild);
   }
 
+  const notificationsToggle = document.getElementById('toggleNotifications');
+  if (notificationsToggle) notificationsToggle.addEventListener('click', function () {
+    const list = document.getElementById('notes');
+    const expanded = notificationsToggle.getAttribute('aria-expanded') !== 'true';
+    list.hidden = !expanded;
+    notificationsToggle.setAttribute('aria-expanded', String(expanded));
+    notificationsToggle.setAttribute('aria-label', expanded ? 'Bildirişləri yığışdır' : 'Bildirişləri aç');
+    notificationsToggle.textContent = expanded ? '⌃' : '⌄';
+  });
   /* ---------- Score and status ---------- */
   const scores = {};
   document.querySelectorAll('.st-item').forEach(function (li) {
@@ -953,7 +945,16 @@
         applyLang();
       });
     });
-    select.addEventListener('change', function () { showTask(select.value); });
+    select.addEventListener('change', function () {
+      showTask(select.value);
+      const currentTask = document.getElementById('headerCurrentTask');
+      const progressLabel = document.getElementById('examProgressLabel');
+      const progressBar = document.getElementById('examProgressBar');
+      const taskNumber = select.selectedIndex + 1;
+      if (currentTask) currentTask.textContent = taskNumber;
+      if (progressLabel) progressLabel.textContent = 'Tapşırıq ' + taskNumber + ' / ' + select.options.length + ' (' + Math.round(taskNumber / Math.max(select.options.length, 1) * 100) + '%)';
+      if (progressBar) progressBar.style.width = (taskNumber / Math.max(select.options.length, 1) * 100) + '%';
+    });
     const languageSelect = document.getElementById('languageSelect');
     const languageDropdown = document.getElementById('languageDropdown');
     const languageDropdownButton = document.getElementById('languageDropdownButton');
@@ -1192,6 +1193,10 @@ languageSelect.addEventListener('change', async function () {
     const s = String(left % 60).padStart(2, '0');
     timerEl.textContent = m + ':' + s;
     if (left <= 60) timerBox.classList.add('low');
+    const progress = document.getElementById('examProgressBar');
+    if (progress && select && select.options.length) progress.style.width = ((select.selectedIndex + 1) / select.options.length * 100) + '%';
+    const progressLabel = document.getElementById('examProgressLabel');
+    if (progressLabel && select && select.options.length) progressLabel.textContent = 'Tapşırıq ' + (select.selectedIndex + 1) + ' / ' + select.options.length + ' (' + Math.round((select.selectedIndex + 1) / select.options.length * 100) + '%)';
     if (left <= 300 && !warned5 && left > 60) { warned5 = true; notify('5 minutes remaining.', 'warn'); }
   }
   render();

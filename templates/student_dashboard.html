@@ -1,248 +1,87 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-project="mxexam">
+<html lang="en" data-theme="light" data-project="mxexam">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{% static 'css/site-language.css' %}">
     <title>Student dashboard — MxExam</title>
-    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body {
-            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311042 100%);
-            min-height: 100vh;
-            color: #f8fafc;
-            background-attachment: fixed;
-        }
-
-        /* Glassmorphism layout */
-        .glass-panel {
-            background: rgba(255, 255, 255, 0.07);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 20px;
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-        }
-
-        .navbar-custom {
-            background: rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .glass-header-student {
-            background: linear-gradient(135deg, rgba(124, 58, 237, 0.24), rgba(139, 92, 246, 0.18));
-            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-            border-top-left-radius: 20px !important;
-            border-top-right-radius: 20px !important;
-        }
-
-        /* Exam card glass style */
-        .glass-card {
-            background: rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 16px;
-            transition: all 0.3s ease;
-        }
-
-        .glass-card:hover {
-            transform: translateY(-5px);
-            background: rgba(255, 255, 255, 0.09);
-            border-color: rgba(255, 255, 255, 0.25);
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
-        }
-
-        /* Button style */
-        .btn-glass-gradient {
-            background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            color: white;
-            font-weight: 600;
-            border-radius: 12px;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 15px rgba(236, 72, 153, 0.3);
-            display: inline-block;
-            text-align: center;
-            text-decoration: none;
-        }
-
-        .btn-glass-gradient:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(236, 72, 153, 0.5);
-            color: white;
-        }
-
-        .exam-countdown {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            width: 100%;
-            min-height: 44px;
-            padding: 9px 14px;
-            border: 1px solid rgba(129, 140, 248, .34);
-            border-radius: 12px;
-            background: linear-gradient(135deg, rgba(99, 102, 241, .17), rgba(139, 92, 246, .12));
-            color: #c7d2fe;
-            font-weight: 600;
-        }
-
-        .exam-countdown time { color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
-        .exam-countdown.is-ended { border-color: rgba(148,163,184,.25); background: rgba(148,163,184,.08); color: #cbd5e1; }
-    </style>
+    <link rel="icon" type="image/svg+xml" href="{% static 'images/mxexam-logo.svg' %}">
+    <link rel="stylesheet" href="{% static 'css/site-language.css' %}">
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
-<link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
-<link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
+    <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
+    <link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
+    <link rel="stylesheet" href="{% static 'css/student-dashboard.css' %}?v=20261210-welcome-banner-crop">
+    <script src="{% static 'js/site-language.js' %}" defer></script>
 </head>
-<body class="mx-body">
-    <nav class="navbar navbar-dark navbar-custom mb-4 py-3">
-        <div class="container d-flex justify-content-between align-items-center">
-            <span class="navbar-brand mb-0 h1 fw-bold text-white" style="letter-spacing: 0.5px;">MxExam — Student dashboard</span>
-            <div class="d-flex align-items-center gap-3">
-                <span class="text-white-50">Welcome, <strong class="text-white">{{ request.user.username }}</strong>!</span>
-                <form action="{% url 'logout' %}" method="post" class="m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-light rounded-pill px-3">Log out</button>
-                </form>
-                {% include 'includes/site_language_picker.html' %}
-            </div>
+<body class="mx-body student-dashboard-page" data-student-panel="{{ active_panel }}">
+<div class="student-app">
+    <aside class="student-sidebar" aria-label="Student navigation">
+        <a class="student-brand" href="#dashboard" data-student-nav="dashboard"><img src="{% static 'images/mxexam-logo.svg' %}" alt=""><span>MxExam</span></a>
+        <div class="student-sidebar-label">MENU</div>
+        <nav class="student-nav">
+            <a href="{% url 'student_dashboard' %}" class="student-nav-link{% if active_panel == 'dashboard' %} is-active{% endif %}" data-student-nav="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Dashboard</span></a>
+            <a href="{% url 'student_exams' %}" class="student-nav-link{% if active_panel == 'exams' %} is-active{% endif %}" data-student-nav="exams"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c3.7 2.7 8.3 2.7 12 0v-5M22 9v6"/></svg><span>Exams</span></a>
+            <a href="{% url 'student_results' %}" class="student-nav-link{% if active_panel == 'results' %} is-active{% endif %}" data-student-nav="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V10m5 9V5m6 14v-7m5 7V3"/></svg><span>Results</span></a>
+            <a href="{% url 'student_profile' %}" class="student-nav-link{% if active_panel == 'profile' %} is-active{% endif %}" data-student-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><span>Profile</span></a>
+        </nav>
+        <div class="student-sidebar-bottom">
+            <button type="button" class="student-help-card" data-coming-soon aria-label="Need help, coming soon"><span class="student-help-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 13a2 2 0 0 0 2 2h1v-5H6a2 2 0 0 0-2 2Zm16 0a2 2 0 0 1-2 2h-1v-5h1a2 2 0 0 1 2 2Zm-9 6h3"/></svg></span><strong>Need Help?</strong><span>Coming soon</span></button>
         </div>
-    </nav>
-
-    <div class="container pb-5">
-        <div class="row justify-content-center">
-            <div class="col-md-10">
-                <div class="glass-panel">
-                    <div class="glass-header-student py-3 px-4">
-                        <h5 class="card-title mb-0 fw-bold text-white">✍️ Available exams</h5>
-                    </div>
-                    <div class="p-4">
-                        {% if messages %}
-                            <div class="mb-4">
-                                {% for message in messages %}
-                                    <div class="alert alert-{{ message.tags }} alert-dismissible fade show border" role="alert">
-                                        {{ message }}
-                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        {% endif %}
-
-                        {% if exams %}
-                            <div class="row row-cols-1 row-cols-md-2 g-4">
-                                {% for exam in exams %}
-                                    <div class="col">
-                                        <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between">
-                                            <div>
-                                                <h5 class="card-title fw-bold text-white mb-2">{{ exam.title }}</h5>
-                                                <p class="card-text text-white-50 small mb-3">
-                                                    {{ exam.description|default:"No description provided." }}
-                                                </p>
-                                                <div class="d-flex flex-wrap gap-2 mb-4">
-                                                    <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
-                                                        Start: {{ exam.start_time|date:"d.m.Y H:i"|default:"—" }}
-                                                    </span>
-                                                    <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
-                                                        End: {{ exam.scheduled_end_time|date:"d.m.Y H:i"|default:"—" }}
-                                                    </span>
-                                                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning rounded-pill px-3 py-2">
-                                                        ⚠️ Maximum warnings: {{ exam.max_warnings }}
-                                                    </span>
-                                                    {% if exam.exam_type == 'code' %}
-                                                    <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill px-3 py-2">
-                                                        ↻ Problem-list resets: {{ exam.max_problem_resets }}
-                                                    </span>
-                                                    {% endif %}
-                                                </div>
-                                            </div>
-                                            {% if exam.result %}
-                                                <span class="badge bg-success fs-6">
-                                                    Result: {{ exam.result.score }} / {{ exam.result.total }}
-                                                </span>
-                                            {% elif exam.start_is_pending %}
-                                                <div class="exam-start-control" data-start-at="{{ exam.start_time|date:'c' }}" data-end-at="{{ exam.scheduled_end_time|date:'c' }}">
-                                                    <div class="exam-countdown" role="status" aria-live="polite">
-                                                        <span data-countdown-label>Starts in</span>
-                                                        <time data-countdown-value>--:--:--</time>
-                                                    </div>
-                                                    <a href="{% url 'start_exam' exam.id %}" class="btn-glass-gradient w-100 py-2" data-start-button hidden>Start exam</a>
-                                                </div>
-                                            {% else %}
-                                                <a href="{% url 'start_exam' exam.id %}" class="btn-glass-gradient w-100 py-2">
-                                                    Start exam
-                                                </a>
-                                            {% endif %}
-                                   
-                                        </div>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        {% else %}
-                            <div class="text-center py-5">
-                                <p class="text-white-50 mb-0">There are no active exams right now.</p>
-                            </div>
-                        {% endif %}
-                    </div>
+    </aside>
+    <div class="student-main">
+        <header class="student-topbar">
+            <label class="student-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="exam-search" type="search" placeholder="Search for exams..." autocomplete="off" aria-label="Search for exams"></label>
+            <div class="student-topbar-actions"><button type="button" class="student-notification" id="notification-button" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i></i></button><div class="student-profile-menu"><button type="button" class="student-profile-pill" id="student-profile-toggle" aria-label="Student profile" aria-haspopup="true" aria-expanded="false" aria-controls="student-profile-dropdown">Student <svg class="student-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><div class="student-profile-dropdown" id="student-profile-dropdown" hidden><div class="student-profile-dropdown-user"><span class="student-avatar">{{ request.user.username|first|upper }}</span><span><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>Student</small></span></div><a class="student-profile-dropdown-link" href="{% url 'student_profile' %}" data-student-nav="profile">Profile</a><form action="{% url 'logout' %}" method="post" class="student-logout-form">{% csrf_token %}<button type="submit" class="student-profile-dropdown-link student-profile-dropdown-logout">Log out</button></form></div></div></div>
+        </header>
+        <main class="student-content">
+            {% if active_panel == 'dashboard' %}
+            <section class="student-overview" id="dashboard">
+                <div class="student-welcome-card"><div class="student-welcome-copy"><h1>Hello, {{ request.user.first_name|default:"Student" }} <span class="student-wave" aria-hidden="true">👋</span></h1><p>Good luck with your exams!</p></div><div class="student-welcome-art" aria-hidden="true"><div class="student-welcome-art-frame"><img src="{% static 'images/student-dashboard-hero-art.png' %}" alt=""></div></div></div>
+                <div class="student-stat-grid">
+                    <a class="student-stat-card" href="{% url 'student_exams' %}"><span class="student-stat-icon student-stat-icon--purple"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4 2 2 4-4"/></svg></span><span><strong>{{ exams|length }}</strong><small>Upcoming Exams</small></span></a>
+                    <a class="student-stat-card" href="{% url 'student_results' %}"><span class="student-stat-icon student-stat-icon--green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span><span><strong>{{ student_results|length }}</strong><small>Completed</small></span></a>
+                    <a class="student-stat-card" href="{% url 'student_results' %}"><span class="student-stat-icon student-stat-icon--blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg></span><span><strong id="average-score">{{ average_score_display }}</strong><small>Avg. Score</small></span></a>
                 </div>
-            </div>
-        </div>
+            </section>
+            <div class="student-dashboard-widgets"><section class="student-calendar-card"><div class="student-widget-heading"><h2><span class="student-widget-icon">▦</span>İmtahan təqvimi</h2><div class="student-calendar-controls"><button type="button" id="calendar-prev" aria-label="Əvvəlki həftə">‹</button><strong id="calendar-week-label"></strong><button type="button" id="calendar-next" aria-label="Növbəti həftə">›</button></div></div><div class="student-calendar-weekdays"><span>B.e.</span><span>Ç.a.</span><span>Çər.</span><span>C.a.</span><span>Cüm.</span><span>Şən.</span><span>Baz.</span></div><div class="student-calendar-grid student-calendar-week" id="student-calendar-grid" aria-label="İmtahanların həftəlik təqvimi"></div><div class="student-calendar-events"><h3 id="calendar-selected-date"></h3><div id="calendar-event-list"></div><div class="student-calendar-empty-state" id="calendar-no-exams" hidden><svg class="student-empty-notebook" viewBox="0 0 180 140" role="img" aria-label="Boş imtahan təqvimi"><circle cx="88" cy="64" r="52" fill="#f0edff"/><path d="M35 50 108 34l22 67-74 17Z" fill="#d9d2ff"/><path d="m47 47 63-12 18 59-64 13Z" fill="#fff" stroke="#8064ee" stroke-width="4" stroke-linejoin="round"/><path d="m58 55 43-8M61 69l46-9M65 83l39-8" stroke="#a496f4" stroke-width="4" stroke-linecap="round"/><path d="m59 44-2-10q1-7 7-6t7 9m24-9q1-7 7-7t8 8l1 8" fill="none" stroke="#6240ef" stroke-width="5" stroke-linecap="round"/><circle cx="125" cy="99" r="17" fill="#fff" stroke="#6240ef" stroke-width="4"/><path d="M125 88v12l8 5" fill="none" stroke="#6240ef" stroke-width="3" stroke-linecap="round"/></svg><strong id="calendar-empty-title">Bu gün imtahan yoxdur</strong><p>Bu tarix üçün planlaşdırılmış imtahan tapılmadı.</p></div></div>{% for exam in exams %}{% if exam.start_time %}<i class="calendar-event-source" data-title="{{ exam.title|escape }}" data-start="{{ exam.start_time|date:'c' }}" data-url="{% url 'start_exam' exam.id %}"></i>{% endif %}{% endfor %}</section><aside class="student-quick-links"><div class="student-widget-heading"><h2><span class="student-widget-icon">ϟ</span>Sürətli keçidlər</h2></div><div class="student-quick-link-grid"><a class="student-quick-link student-quick-link--blue" href="{% url 'student_exams' %}"><span class="student-quick-link-icon">▤</span><strong>Exams</strong><span class="student-quick-arrow">›</span></a><a class="student-quick-link student-quick-link--green" href="{% url 'student_results' %}"><span class="student-quick-link-icon">✓</span><strong>Results</strong><span class="student-quick-arrow">›</span></a><a class="student-quick-link student-quick-link--purple" href="{% url 'student_profile' %}"><span class="student-quick-link-icon">◷</span><strong>Profile</strong><span class="student-quick-arrow">›</span></a></div></aside></div>
+            {% elif active_panel == 'exams' %}
+            <section class="student-exams-page" id="student-exam-panel" data-active-status="{{ exam_status }}">
+                <header class="student-exams-header"><div><h1>Exams</h1><p>Manage and take your scheduled examinations</p></div><div class="student-exam-filters"><label class="student-exam-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="exam-panel-search" placeholder="Search exams..." autocomplete="off"></label><div class="student-filter-dropdown student-filter-dropdown--type" data-filter-dropdown><input type="hidden" id="exam-type-filter" value="{{ exam_mode }}"><button type="button" class="student-filter-trigger" data-filter-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="exam-type-menu"><span data-filter-label>{% if exam_mode == 'code' %}Coding Exams{% elif exam_mode == 'test' %}Test Exams{% else %}All Exams{% endif %}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><div class="student-filter-menu" id="exam-type-menu" role="listbox" aria-label="Filter exam type" hidden><button type="button" role="option" data-filter-value="all" aria-selected="{% if exam_mode == 'all' %}true{% else %}false{% endif %}" class="{% if exam_mode == 'all' %}is-selected{% endif %}">All Exams</button><button type="button" role="option" data-filter-value="test" aria-selected="{% if exam_mode == 'test' %}true{% else %}false{% endif %}" class="{% if exam_mode == 'test' %}is-selected{% endif %}">Test Exams</button><button type="button" role="option" data-filter-value="code" aria-selected="{% if exam_mode == 'code' %}true{% else %}false{% endif %}" class="{% if exam_mode == 'code' %}is-selected{% endif %}">Coding Exams</button></div></div><div class="student-filter-dropdown student-filter-dropdown--status" data-filter-dropdown><input type="hidden" id="exam-status-filter" value="{{ exam_status }}"><button type="button" class="student-filter-trigger" data-filter-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="exam-status-menu"><span data-filter-label>{{ exam_status|capfirst }}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><div class="student-filter-menu" id="exam-status-menu" role="listbox" aria-label="Filter exam status" hidden><button type="button" role="option" data-filter-value="upcoming" aria-selected="{% if exam_status == 'upcoming' %}true{% else %}false{% endif %}" class="{% if exam_status == 'upcoming' %}is-selected{% endif %}">Upcoming</button><button type="button" role="option" data-filter-value="active" aria-selected="{% if exam_status == 'active' %}true{% else %}false{% endif %}" class="{% if exam_status == 'active' %}is-selected{% endif %}">Active</button><button type="button" role="option" data-filter-value="completed" aria-selected="{% if exam_status == 'completed' %}true{% else %}false{% endif %}" class="{% if exam_status == 'completed' %}is-selected{% endif %}">Completed</button><button type="button" role="option" data-filter-value="missed" aria-selected="{% if exam_status == 'missed' %}true{% else %}false{% endif %}" class="{% if exam_status == 'missed' %}is-selected{% endif %}">Missed</button></div></div></div></header>
+                <nav class="student-exam-tabs" aria-label="Exam status"><button type="button" data-exam-tab="upcoming" class="{% if exam_status == 'upcoming' %}is-active{% endif %}">Upcoming ({{ exam_counts.upcoming }})</button><button type="button" data-exam-tab="active" class="{% if exam_status == 'active' %}is-active{% endif %}">Active ({{ exam_counts.active }})</button><button type="button" data-exam-tab="completed" class="{% if exam_status == 'completed' %}is-active{% endif %}">Completed ({{ exam_counts.completed }})</button><button type="button" data-exam-tab="missed" class="{% if exam_status == 'missed' %}is-active{% endif %}">Missed ({{ exam_counts.missed }})</button></nav>
+                <div class="student-exam-layout"><div class="student-exam-list" id="exam-list">
+                    {% for exam in exams %}<article class="student-exam-card{% if forloop.first %} student-exam-card--featured{% endif %}" data-exam-card data-exam-status="{{ exam.student_status }}" data-exam-type="{{ exam.exam_type }}" data-search-text="{{ exam.title }} {{ exam.description|default:'' }}" data-exam-title="{{ exam.title|escape }}" data-exam-description="{{ exam.description|default:'Exam details are available when you open the exam.'|escape }}">
+                        <span class="student-exam-icon{% if exam.exam_type == 'code' %} student-exam-icon--code{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true">{% if exam.exam_type == 'code' %}<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16"/>{% else %}<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 11h6M9 15h4"/>{% endif %}</svg></span>
+                        <div class="student-exam-card-copy"><div class="student-exam-card-title"><h2>{{ exam.title }}</h2><span class="student-exam-status student-exam-status--{{ exam.student_status }}">{% if exam.student_status == 'completed' %}Completed{% elif exam.student_status == 'missed' %}Missed{% elif exam.student_status == 'active' %}Active{% elif exam.start_is_pending %}Scheduled{% else %}In progress{% endif %}</span></div><p class="student-exam-meta">{% if exam.start_time %}{{ exam.start_time|date:"M j, Y · H:i" }} – {{ exam.scheduled_end_time|date:"H:i" }} ({{ exam.display_duration_minutes }} min){% else %}Time to be announced{% endif %}</p>{% if exam.description %}<p class="student-exam-topics">{{ exam.description }}</p>{% endif %}<p class="student-exam-teacher">{{ exam.created_by.get_full_name|default:exam.created_by.username }}</p><p class="student-exam-note">{% if exam.exam_type == 'code' %}Programming exam{% else %}{{ exam.get_exam_type_display }}{% endif %}</p></div>
+                        <div class="student-exam-card-actions">{% if exam.student_status == 'completed' %}<span class="student-result-pill">{{ exam.result.score }} / {{ exam.result.total }}</span><a class="student-detail-button" href="{% url 'student_results' %}">View Results →</a>{% elif exam.student_status == 'missed' %}<span class="student-result-pill student-result-pill--muted">Exam ended</span><button class="student-detail-button" type="button" data-open-exam>View Details →</button>{% elif exam.start_is_pending %}<div class="exam-start-control" data-start-at="{{ exam.start_time|date:'c' }}" data-end-at="{{ exam.scheduled_end_time|date:'c' }}"><span class="exam-countdown" role="status"><span data-countdown-label>Starts in</span> <time data-countdown-value>--:--:--</time></span><a href="{% url 'start_exam' exam.id %}" class="student-action-button" data-start-button hidden>Start Exam <span>→</span></a></div><button class="student-detail-button" type="button" data-open-exam>View Details →</button>{% else %}<a href="{% url 'start_exam' exam.id %}" class="student-action-button">Start Exam <span>→</span></a><button class="student-detail-button" type="button" data-open-exam>View Details →</button>{% endif %}</div>
+                    </article>{% empty %}<div class="student-empty-card"><h3>No exams found</h3><p>Exams assigned to you will appear here.</p></div>{% endfor %}<p class="student-no-results" id="exam-no-results" hidden>No exams match your filters.</p>
+                </div><aside class="student-exam-guidelines"><h2>Exam Guidelines &amp; Rules</h2><ul><li>Stable internet connection required</li><li>Ensure webcam and mic are enabled</li><li>Do not leave full-screen mode</li><li>Contact support if any technical issues occur</li></ul></aside></div>
+            </section>{% elif active_panel == 'results' %}
+            <section class="student-results-page" id="student-results-panel">
+                <header class="student-results-header"><div><h1>Results</h1><p>View your exam scores and performance analytics</p></div><div class="student-results-filters"><label class="student-exam-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="results-search" placeholder="Search results..." autocomplete="off"></label><div class="student-filter-dropdown student-filter-dropdown--sort" data-filter-dropdown><input type="hidden" id="results-sort" value="latest"><button type="button" class="student-filter-trigger" data-filter-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="results-sort-menu"><span data-filter-label>Latest</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><div class="student-filter-menu" id="results-sort-menu" role="listbox" aria-label="Sort results" hidden><button type="button" role="option" data-filter-value="latest" aria-selected="true" class="is-selected">Latest</button><button type="button" role="option" data-filter-value="highest" aria-selected="false">Highest score</button><button type="button" role="option" data-filter-value="lowest" aria-selected="false">Lowest score</button></div></div></div></header>
+                <div class="student-result-stats"><article class="student-result-stat"><span class="student-result-stat-icon student-result-stat-icon--purple">✦</span><span><small>Exams Completed</small><strong>{% if assigned_exam_count %}{{ completed_exam_count }} / {{ assigned_exam_count }}{% else %}{{ completed_exam_count }}{% endif %}</strong><em>{{ completion_rate }}% completion rate</em></span></article><article class="student-result-stat"><span class="student-result-stat-icon student-result-stat-icon--green">✓</span><span><small>Average Score</small><strong>{{ average_score_display }}</strong><em>Across completed exams</em></span></article><article class="student-result-stat"><span class="student-result-stat-icon student-result-stat-icon--blue">★</span><span><small>Best Score</small><strong>{{ best_score_display }}</strong><em>Highest exam score</em></span></article></div>
+                <div class="student-results-layout"><div class="student-result-card-list" id="results-list">{% for result in student_results %}<article class="student-result-card" data-result-card data-search-text="{{ result.exam.title }} {{ result.exam.get_exam_type_display }}" data-result-percent="{{ result.score_percent }}" data-result-date="{{ result.submitted_at|date:'c' }}" data-result-title="{{ result.exam.title|escape }}" data-result-description="Score: {{ result.score|floatformat:'-2' }} / {{ result.total|floatformat:'-2' }} · {{ result.submitted_at|date:'M j, Y' }}">
+                    <span class="student-result-icon{% if result.exam.exam_type == 'code' %} student-result-icon--code{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true">{% if result.exam.exam_type == 'code' %}<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16"/>{% else %}<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 11h6M9 15h4"/>{% endif %}</svg></span><div class="student-result-card-copy"><h2>{{ result.exam.title }}</h2><p>{{ result.submitted_at|date:"M j, Y" }} <span>·</span> {{ result.exam.get_exam_type_display }}</p><small>Completed</small></div><div class="student-result-score-block"><strong>{{ result.score|floatformat:"-2" }} <span>/ {{ result.total|floatformat:"-2" }}</span></strong><div class="student-result-progress"><i style="width:{{ result.score_percent }}%"></i></div></div><span class="student-result-complete">Completed</span><button class="student-detail-button" type="button" data-result-details>Details <span>→</span></button>
+                </article>{% empty %}<div class="student-empty-card student-result-empty"><h3>No completed exams yet</h3><p>Your completed exam results will appear here.</p></div>{% endfor %}<p class="student-no-results" id="results-no-results" hidden>No results match your search.</p></div>
+                <aside class="student-performance-panel"><h2>Performance Analytics</h2><section class="student-score-trend"><h3>Score Trend</h3>{% if result_trend %}<svg viewBox="0 0 400 120" role="img" aria-label="Score trend across your latest exams"><line x1="18" y1="94" x2="382" y2="94"/><line x1="18" y1="56" x2="382" y2="56"/><polyline points="{{ result_trend_points }}"/>{% for result in result_trend %}<circle cx="{{ result.chart_x }}" cy="{{ result.chart_y }}" r="5"/><text x="{{ result.chart_x }}" y="116">{{ result.submitted_at|date:"M" }}</text>{% endfor %}</svg>{% else %}<p class="student-analytics-empty">Scores will appear here after you complete an exam.</p>{% endif %}</section><h3 class="student-performance-breakdown-title">Average by exam type</h3>{% for item in performance_types %}<div class="student-performance-row"><span>{{ item.label }}</span><strong>{{ item.average }}%</strong><div><i style="width:{{ item.average }}%"></i></div></div>{% empty %}<p class="student-analytics-empty">No performance data yet.</p>{% endfor %}<div class="student-performance-note"><strong>Your progress</strong><p>Keep completing exams to build your results history.</p></div></aside></div>
+            </section>{% elif active_panel == 'profile' %}
+            <section class="student-profile-page" id="profile"><header class="student-profile-page-heading"><h1>Profile</h1><p>Manage your student account, academic details, and preferences</p></header><article class="student-profile-summary"><span class="student-avatar student-profile-avatar">{{ request.user.username|first|upper }}</span><div class="student-profile-summary-copy"><h2>{{ request.user.get_full_name|default:request.user.username }}</h2><div class="student-profile-summary-meta"><span>{{ request.user.email|default:"E-poçt əlavə edilməyib" }}</span>{% if student_group_display %}<span class="student-group-badge">{{ student_group_display }}</span>{% endif %}</div></div></article><section class="student-profile-info"><h2>Personal &amp; Academic Info</h2><dl><div><dt>Full Name</dt><dd>{{ request.user.get_full_name|default:request.user.username }}</dd></div><div><dt>Email</dt><dd>{{ request.user.email|default:"—" }}</dd></div><div><dt>Institution</dt><dd>{{ student_institution_display|default:"—" }}</dd></div><div><dt>Group Number</dt><dd>{{ student_group_display|default:"Təyin edilməyib" }}</dd></div><div><dt>Enrollment Status</dt><dd><span class="student-enrollment-status{% if not request.user.is_active %} is-inactive{% endif %}">{% if request.user.is_active %}Active{% else %}Inactive{% endif %}</span></dd></div></dl></section></section>
+            {% endif %}
+            <footer class="student-footer">© {% now "Y" %} MxExam <span>·</span> <a href="https://mirunex.com" target="_blank" rel="noopener noreferrer">Mirunex</a></footer>
+        </main>
     </div>
-
-    <footer class="mx-footer container mt-4">
-        <span>© {% now "Y" %} MxExam · by</span>
-        <a href="https://mirunex.com" target="_blank" rel="noopener">Mirunex team</a>
-    </footer>
-
-    <script>
-        (() => {
-            const pad = (value) => String(value).padStart(2, '0');
-            document.querySelectorAll('.exam-start-control').forEach((control) => {
-                const startsAt = Date.parse(control.dataset.startAt);
-                const endsAt = Date.parse(control.dataset.endAt);
-                const countdown = control.querySelector('.exam-countdown');
-                const label = control.querySelector('[data-countdown-label]');
-                const value = control.querySelector('[data-countdown-value]');
-                const startButton = control.querySelector('[data-start-button]');
-
-                const update = () => {
-                    const now = Date.now();
-                    if (Number.isFinite(endsAt) && now >= endsAt) {
-                        startButton.hidden = true;
-                        countdown.classList.add('is-ended');
-                        label.textContent = 'Exam ended';
-                        value.textContent = '';
-                        return false;
-                    }
-                    if (now >= startsAt) {
-                        countdown.hidden = true;
-                        startButton.hidden = false;
-                        return false;
-                    }
-
-                    const seconds = Math.ceil((startsAt - now) / 1000);
-                    const days = Math.floor(seconds / 86400);
-                    const hours = Math.floor((seconds % 86400) / 3600);
-                    const minutes = Math.floor((seconds % 3600) / 60);
-                    const remainingSeconds = seconds % 60;
-                    value.textContent = days
-                        ? days + 'd ' + pad(hours) + ':' + pad(minutes) + ':' + pad(remainingSeconds)
-                        : pad(hours) + ':' + pad(minutes) + ':' + pad(remainingSeconds);
-                    return true;
-                };
-
-                if (update()) {
-                    const timer = window.setInterval(() => {
-                        if (!update()) window.clearInterval(timer);
-                    }, 1000);
-                }
-            });
-        })();
-    </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</div>
+<dialog class="student-dialog" id="student-dialog"><button class="student-dialog-close" type="button" aria-label="Close">×</button><span class="student-kicker">MXEXAM</span><h2 id="student-dialog-title">Details</h2><p id="student-dialog-copy"></p><button type="button" class="student-action-button" data-dialog-action>Got it</button></dialog>
+<div class="student-toast" id="student-toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+ const navItems=document.querySelectorAll('.student-nav-link');const setActive=()=>{const target=location.hash.slice(1)||document.body.dataset.studentPanel||'dashboard';navItems.forEach(item=>item.classList.toggle('is-active',item.dataset.studentNav===target))};document.querySelectorAll('[data-student-nav]').forEach(link=>link.addEventListener('click',()=>requestAnimationFrame(setActive)));window.addEventListener('hashchange',setActive);setActive();
+ const profileToggle=document.getElementById('student-profile-toggle'),profileDropdown=document.getElementById('student-profile-dropdown');const closeProfileMenu=()=>{profileDropdown.hidden=true;profileToggle.setAttribute('aria-expanded','false')};profileToggle.addEventListener('click',()=>{const open=profileToggle.getAttribute('aria-expanded')!=='true';profileDropdown.hidden=!open;profileToggle.setAttribute('aria-expanded',String(open))});document.addEventListener('click',event=>{if(!event.target.closest('.student-profile-menu'))closeProfileMenu()});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeProfileMenu()});profileDropdown.querySelector('[data-student-nav="profile"]').addEventListener('click',closeProfileMenu);
+ const search=document.getElementById('exam-search'),panelSearch=document.getElementById('exam-panel-search'),cards=[...document.querySelectorAll('[data-exam-card]')],noResults=document.getElementById('exam-no-results'),examPanel=document.getElementById('student-exam-panel'),statusFilter=document.getElementById('exam-status-filter'),typeFilter=document.getElementById('exam-type-filter'),examLayout=document.querySelector('.student-exam-layout');let activeExamStatus=examPanel?.dataset.activeStatus||'upcoming';const applyExamFilters=()=>{if(!examPanel)return;const query=(panelSearch?.value||search?.value||'').trim().toLocaleLowerCase(),type=typeFilter?.value||'all';let visible=0;cards.forEach(card=>{const matches=card.dataset.examStatus===activeExamStatus&&(type==='all'||card.dataset.examType===type)&&card.dataset.searchText.toLocaleLowerCase().includes(query);card.hidden=!matches;if(matches){visible++;card.classList.remove('is-featured-visible')}});const firstVisible=cards.find(card=>!card.hidden);if(firstVisible)firstVisible.classList.add('is-featured-visible');if(examLayout)examLayout.classList.toggle('has-featured',Boolean(firstVisible));if(noResults)noResults.hidden=!cards.length||visible>0;document.querySelectorAll('[data-exam-tab]').forEach(tab=>tab.classList.toggle('is-active',tab.dataset.examTab===activeExamStatus));if(statusFilter)statusFilter.value=activeExamStatus};if(examPanel){document.querySelectorAll('[data-exam-tab]').forEach(tab=>tab.addEventListener('click',()=>{activeExamStatus=tab.dataset.examTab;applyExamFilters()}));if(statusFilter)statusFilter.addEventListener('change',()=>{activeExamStatus=statusFilter.value;applyExamFilters()});if(typeFilter)typeFilter.addEventListener('change',applyExamFilters);if(search)search.addEventListener('input',()=>{if(panelSearch)panelSearch.value=search.value;applyExamFilters()});if(panelSearch)panelSearch.addEventListener('input',()=>{if(search)search.value=panelSearch.value;applyExamFilters()});applyExamFilters()}else if(search)search.addEventListener('input',()=>{const query=search.value.trim().toLocaleLowerCase();cards.forEach(card=>card.hidden=!card.dataset.searchText.toLocaleLowerCase().includes(query));if(noResults)noResults.hidden=!cards.length||cards.some(card=>!card.hidden)}); const resultsPanel=document.getElementById('student-results-panel'),resultsSearch=document.getElementById('results-search'),resultsSort=document.getElementById('results-sort'),resultsList=document.getElementById('results-list'),resultsEmpty=document.getElementById('results-no-results');if(resultsPanel){const resultCards=[...resultsPanel.querySelectorAll('[data-result-card]')];const applyResults=()=>{const query=(resultsSearch?.value||search?.value||'').trim().toLocaleLowerCase();resultCards.forEach(card=>{card.hidden=!card.dataset.searchText.toLocaleLowerCase().includes(query)});if(resultsSort&&resultsList){const sorted=[...resultCards].sort((a,b)=>resultsSort.value==='highest'?Number(b.dataset.resultPercent)-Number(a.dataset.resultPercent):resultsSort.value==='lowest'?Number(a.dataset.resultPercent)-Number(b.dataset.resultPercent):Date.parse(b.dataset.resultDate)-Date.parse(a.dataset.resultDate));sorted.forEach(card=>resultsList.append(card))}if(resultsEmpty)resultsEmpty.hidden=!resultCards.length||resultCards.some(card=>!card.hidden)};if(resultsSearch)resultsSearch.addEventListener('input',()=>{if(search)search.value=resultsSearch.value;applyResults()});if(search)search.addEventListener('input',()=>{if(resultsSearch)resultsSearch.value=search.value;applyResults()});if(resultsSort)resultsSort.addEventListener('change',applyResults);applyResults()} document.querySelectorAll('[data-filter-dropdown]').forEach(dropdown=>{const trigger=dropdown.querySelector('[data-filter-toggle]'),menu=dropdown.querySelector('.student-filter-menu'),input=dropdown.querySelector('input[type="hidden"]'),label=dropdown.querySelector('[data-filter-label]'),options=[...dropdown.querySelectorAll('[data-filter-value]')];const close=()=>{menu.hidden=true;trigger.setAttribute('aria-expanded','false');dropdown.classList.remove('is-open')};trigger.addEventListener('click',()=>{const open=trigger.getAttribute('aria-expanded')!=='true';menu.hidden=!open;trigger.setAttribute('aria-expanded',String(open));dropdown.classList.toggle('is-open',open)});options.forEach(option=>option.addEventListener('click',()=>{input.value=option.dataset.filterValue;label.textContent=option.textContent.trim();options.forEach(item=>{const selected=item===option;item.classList.toggle('is-selected',selected);item.setAttribute('aria-selected',String(selected))});input.dispatchEvent(new Event('change',{bubbles:true}));close();trigger.focus()}));document.addEventListener('click',event=>{if(!dropdown.contains(event.target))close()});document.addEventListener('keydown',event=>{if(event.key==='Escape')close()})});const toast=document.getElementById('student-toast');let toastTimer;const showToast=message=>{toast.textContent=message;toast.classList.add('is-visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('is-visible'),2600)};document.getElementById('notification-button').addEventListener('click',()=>showToast('You are all caught up.'));document.querySelectorAll('[data-coming-soon]').forEach(button=>button.addEventListener('click',()=>showToast('This feature is coming soon.')));
+ const dialog=document.getElementById('student-dialog'),dialogTitle=document.getElementById('student-dialog-title'),dialogCopy=document.getElementById('student-dialog-copy');document.querySelectorAll('[data-open-exam]').forEach(button=>button.addEventListener('click',()=>{const card=button.closest('[data-exam-card]');dialogTitle.textContent=card.dataset.examTitle;dialogCopy.textContent=card.dataset.examDescription;dialog.showModal()}));document.querySelectorAll('[data-result-details]').forEach(button=>button.addEventListener('click',()=>{const card=button.closest('.student-result-card');dialogTitle.textContent=card.dataset.resultTitle;dialogCopy.textContent=card.dataset.resultDescription;dialog.showModal()}));document.querySelector('.student-dialog-close').addEventListener('click',()=>dialog.close());document.querySelector('[data-dialog-action]').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+ const percentages=[...document.querySelectorAll('[data-result-score]')].map(row=>{const score=Number(row.dataset.resultScore),total=Number(row.dataset.resultTotal);return Number.isFinite(score)&&total>0?score/total*100:null}).filter(value=>value!==null);const averageScore=document.getElementById('average-score');if(averageScore&&percentages.length)averageScore.textContent=Math.round(percentages.reduce((sum,value)=>sum+value,0)/percentages.length)+'%';
+ const calendarGrid=document.getElementById('student-calendar-grid');if(calendarGrid){const weekLabel=document.getElementById('calendar-week-label'),selectedLabel=document.getElementById('calendar-selected-date'),eventList=document.getElementById('calendar-event-list'),emptyState=document.getElementById('calendar-no-exams'),emptyTitle=document.getElementById('calendar-empty-title'),examEvents=[...document.querySelectorAll('.calendar-event-source')].map(item=>({title:item.dataset.title,start:new Date(item.dataset.start),url:item.dataset.url})).filter(item=>!Number.isNaN(item.start.getTime()));let selectedDate=new Date(),searchQuery='';const dateKey=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');const mondayOf=date=>{const monday=new Date(date);monday.setHours(0,0,0,0);monday.setDate(monday.getDate()-((monday.getDay()+6)%7));return monday};const weekText=new Intl.DateTimeFormat('az-AZ',{day:'numeric',month:'short'}),selectedText=new Intl.DateTimeFormat('az-AZ',{day:'numeric',month:'long',year:'numeric'});const renderCalendar=()=>{const weekStart=mondayOf(selectedDate),weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);weekLabel.textContent=weekText.format(weekStart)+' – '+selectedText.format(weekEnd);calendarGrid.replaceChildren();for(let index=0;index<7;index++){const date=new Date(weekStart);date.setDate(date.getDate()+index);const key=dateKey(date),cell=document.createElement('button');cell.type='button';cell.className='student-calendar-day';const weekday=document.createElement('span');weekday.className='student-calendar-day-name';weekday.textContent=new Intl.DateTimeFormat('az-AZ',{weekday:'short'}).format(date);const number=document.createElement('strong');number.textContent=date.getDate();cell.append(weekday,number);if(key===dateKey(new Date()))cell.classList.add('is-today');if(key===dateKey(selectedDate))cell.classList.add('is-selected');if(examEvents.some(event=>dateKey(event.start)===key&&event.title.toLocaleLowerCase().includes(searchQuery))){cell.classList.add('has-exam');cell.setAttribute('aria-label',number.textContent+' tarixində imtahan var')}cell.addEventListener('click',()=>{selectedDate=date;renderCalendar()});calendarGrid.append(cell)}selectedLabel.textContent=selectedText.format(selectedDate);const events=examEvents.filter(event=>dateKey(event.start)===dateKey(selectedDate)&&event.title.toLocaleLowerCase().includes(searchQuery)).sort((a,b)=>a.start-b.start);eventList.replaceChildren();emptyState.hidden=events.length>0;if(!events.length){emptyTitle.textContent=dateKey(selectedDate)===dateKey(new Date())?'Bu gün imtahan yoxdur':'Bu tarixdə imtahan yoxdur'}events.forEach(event=>{const link=document.createElement('a');link.className='student-calendar-event';link.href=event.url;const time=document.createElement('time');time.textContent=new Intl.DateTimeFormat('az-AZ',{hour:'2-digit',minute:'2-digit'}).format(event.start);const title=document.createElement('strong');title.textContent=event.title;link.append(time,title);eventList.append(link)})};document.getElementById('calendar-prev').addEventListener('click',()=>{selectedDate.setDate(selectedDate.getDate()-7);renderCalendar()});document.getElementById('calendar-next').addEventListener('click',()=>{selectedDate.setDate(selectedDate.getDate()+7);renderCalendar()});if(search)search.addEventListener('input',()=>{searchQuery=search.value.trim().toLocaleLowerCase();renderCalendar()});renderCalendar()}
+ const pad=value=>String(value).padStart(2,'0');document.querySelectorAll('.exam-start-control').forEach(control=>{const startsAt=Date.parse(control.dataset.startAt),endsAt=Date.parse(control.dataset.endAt),countdown=control.querySelector('.exam-countdown'),label=control.querySelector('[data-countdown-label]'),value=control.querySelector('[data-countdown-value]'),startButton=control.querySelector('[data-start-button]');const update=()=>{const now=Date.now();if(Number.isFinite(endsAt)&&now>=endsAt){startButton.hidden=true;countdown.classList.add('is-ended');label.textContent='Exam ended';value.textContent='';return false}if(now>=startsAt){countdown.hidden=true;startButton.hidden=false;return false}const seconds=Math.ceil((startsAt-now)/1000),days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600),minutes=Math.floor(seconds%3600/60),remainder=seconds%60;value.textContent=days?days+'d '+pad(hours)+':'+pad(minutes)+':'+pad(remainder):pad(hours)+':'+pad(minutes)+':'+pad(remainder);return true};if(update()){const timer=setInterval(()=>{if(!update())clearInterval(timer)},1000)}});
+})();
+</script>
 </body>
 </html>

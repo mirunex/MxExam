@@ -14,6 +14,7 @@ from core.models.result import ExamResult
 from core.services.pdf_import import parse_test_questions, parse_written_questions
 from django.contrib.auth import get_user_model
 from django.contrib.auth import authenticate, login
+from django.conf import settings
 from core.models import Institution
 from core.forms import InstitutionAdminForm
 from core.code_import import parse_code_tasks
@@ -199,24 +200,25 @@ def apply_exam_source_file(exam, teacher, upload, questions, code_tasks):
         if old_name and old_name != new_source_name:
             exam.source_file.storage.delete(old_name)
 
-def role_login_view(request, allowed_roles, title, subtitle):
+def role_login_view(request, allowed_roles, title, subtitle, role_heading='Student Login'):
     if request.user.is_authenticated:
         return redirect('dashboard')
 
     error = None
+    remember_me = request.POST.get('remember_me') == 'on' if request.method == 'POST' else True
 
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
+        identifier = request.POST.get('username', '').strip()
         password = request.POST.get('password', '')
 
-        user = authenticate(
-            request,
-            username=username,
-            password=password,
-        )
+        user = authenticate(request, username=identifier, password=password)
 
         if user and user.role in allowed_roles:
             login(request, user)
+            if remember_me:
+                request.session.set_expiry(getattr(settings, 'SESSION_COOKIE_AGE', 60 * 60 * 24 * 14))
+            else:
+                request.session.set_expiry(0)
             return redirect('dashboard')
 
         error = 'The username, password, or account type is incorrect.'
@@ -225,35 +227,29 @@ def role_login_view(request, allowed_roles, title, subtitle):
         'error': error,
         'login_title': title,
         'login_subtitle': subtitle,
+        'login_role_heading': role_heading,
+        'remember_me': remember_me,
     })
 
 
 def user_login_view(request):
-    return role_login_view(
-        request,
-        ('teacher', 'student'),
-        'MxExam',
-        'Teacher and student sign-in',
-    )
+    return role_login_view(request, ('teacher', 'student'), 'MxExam', 'Enter your account details to continue', 'Student Login')
+
+
+def student_login_view(request):
+    return role_login_view(request, ('student',), 'MxExam', 'Enter your account details to continue', 'Student Login')
+
+
+def teacher_login_view(request):
+    return role_login_view(request, ('teacher',), 'MxExam', 'Enter your account details to continue', 'Teacher Login')
 
 
 def admin_login_view(request):
-    return role_login_view(
-        request,
-        ('admin',),
-        'MxExam Admin',
-        'Institution administrator sign-in',
-    )
+    return role_login_view(request, ('admin',), 'MxExam', 'Enter your account details to continue', 'Admin Login')
 
 
 def superadmin_login_view(request):
-    return role_login_view(
-        request,
-        ('superadmin',),
-        'MxExam Control',
-        'System super administrator sign-in',
-    )
-
+    return role_login_view(request, ('superadmin',), 'MxExam', 'Enter your account details to continue', 'Super Admin Login')
 @login_required
 def admin_dashboard(request):
     if not request.user.is_admin():
@@ -388,8 +384,9 @@ def dashboard_view(request):
         return redirect('admin_dashboard')
     return redirect('student_dashboard')
 
-@login_required
 def teacher_dashboard(request):
+    if not request.user.is_authenticated:
+        return redirect('teacher_login')
     if not request.user.is_teacher():
         return redirect('student_dashboard')
 
@@ -494,7 +491,14 @@ def teacher_dashboard(request):
         else:
             exam.info_status = 'Active'
 
-    return render(request, 'teacher_dashboard.html', {'exams': exams})
+    User = get_user_model()
+    groups = request.user.teacher_groups.all()
+    return render(request, 'teacher_dashboard.html', {
+        'exams': exams,
+        'teacher_group_count': groups.count(),
+        'teacher_student_count': User.objects.filter(student_groups__teachers=request.user).distinct().count(),
+        'teacher_active_exam_count': sum(1 for exam in exams if exam.info_status == 'Active'),
+    })
 
 
 
@@ -1050,20 +1054,92 @@ def student_dashboard(request):
     if request.user.is_teacher():
         return redirect('teacher_dashboard')
 
-    exams = student_accessible_exams(request.user)
-    exams = [e for e in exams if not e.has_ended()]
     now = timezone.now()
-
     results = {
         r.exam_id: r
         for r in ExamResult.objects.filter(student=request.user)
     }
-    for exam in exams:
+    all_exams = list(student_accessible_exams(request.user))
+    for exam in all_exams:
         exam.result = results.get(exam.id)
         exam.start_is_pending = bool(exam.start_time and now < exam.start_time)
+        exam.student_status = (
+            'completed' if exam.result
+            else 'missed' if exam.has_ended()
+            else 'active' if exam.start_time and exam.start_time <= now
+            else 'upcoming'
+        )
+        scheduled_end = exam.scheduled_end_time()
+        exam.display_duration_minutes = (
+            max(0, int((scheduled_end - exam.start_time).total_seconds() // 60))
+            if exam.start_time and scheduled_end
+            else exam.duration_minutes
+        )
+    status_order = {'active': 0, 'upcoming': 1, 'completed': 2, 'missed': 3}
+    all_exams.sort(key=lambda exam: (
+        status_order[exam.student_status],
+        exam.start_time is None,
+        exam.start_time or now,
+    ))
+
+    student_results = list(ExamResult.objects.filter(student=request.user).select_related('exam').order_by('-submitted_at'))
+    for result in student_results:
+        result.score_percent = min(100, max(0, round(result.score / result.total * 100))) if result.total > 0 else 0
+    scored_results = [result.score / result.total * 100 for result in student_results if result.total > 0]
+    average_score_display = f"{round(sum(scored_results) / len(scored_results))}%" if scored_results else '—%'
+    best_score_display = f"{round(max(scored_results))}%" if scored_results else '—%'
+    completed_exam_count = len(student_results)
+    assigned_exam_count = max(len(all_exams), completed_exam_count)
+    completion_rate = round(completed_exam_count / assigned_exam_count * 100) if assigned_exam_count else 0
+    result_trend = list(reversed(student_results[:5]))
+    trend_max_index = max(len(result_trend) - 1, 1)
+    for index, result in enumerate(result_trend):
+        result.chart_x = round(18 + index * 364 / trend_max_index)
+        result.chart_y = round(90 - result.score_percent * 0.68)
+    result_trend_points = ' '.join(f'{result.chart_x},{result.chart_y}' for result in result_trend)
+    student_groups = list(request.user.student_groups.select_related('institution').order_by('name'))
+    student_group_display = ', '.join(group.name for group in student_groups) or ''
+    student_institution_display = ', '.join(dict.fromkeys(
+        group.institution.name for group in student_groups if group.institution_id
+    ))
+    performance_types = []
+    for exam_type, label in Exam.EXAM_TYPES:
+        type_scores = [result.score / result.total * 100 for result in student_results if result.total > 0 and result.exam.exam_type == exam_type]
+        if type_scores:
+            performance_types.append({'label': label, 'average': round(sum(type_scores) / len(type_scores))})
+    active_panel = {
+        'student_exams': 'exams',
+        'student_results': 'results',
+        'student_profile': 'profile',
+    }.get(request.resolver_match.url_name, 'dashboard')
+    exam_mode = request.GET.get('type', 'all')
+    exams = [exam for exam in all_exams if exam.exam_type == 'code'] if exam_mode == 'code' else all_exams
+    upcoming_exams = [exam for exam in all_exams if exam.student_status == 'upcoming']
+    exam_counts = {
+        status: sum(1 for exam in exams if exam.student_status == status)
+        for status in ('active', 'upcoming', 'completed', 'missed')
+    }
+    exam_status = request.GET.get('status', 'upcoming')
+    if exam_status not in exam_counts:
+        exam_status = 'upcoming'
 
     return render(request, 'student_dashboard.html', {
-        'exams': exams,
+        'exams': upcoming_exams if active_panel == 'dashboard' else exams,
+        'student_results': student_results,
+        'active_panel': active_panel,
+        'exam_mode': exam_mode,
+        'exam_status': exam_status,
+        'exam_counts': exam_counts,
+        'average_score_display': average_score_display,
+        'best_score_display': best_score_display,
+        'completed_exam_count': completed_exam_count,
+        'assigned_exam_count': assigned_exam_count,
+        'completion_rate': completion_rate,
+        'result_trend': result_trend,
+        'result_trend_points': result_trend_points,
+        'performance_types': performance_types,
+        'student_group_display': student_group_display,
+        'student_institution_display': student_institution_display,
     })
 
 

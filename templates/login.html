@@ -5,79 +5,99 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="{% static 'css/site-language.css' %}">
-    <title>{{ login_title }} — MxExam</title>
+    <title>MxExam — {{ login_role_heading }}</title>
     <link rel="icon" type="image/svg+xml" href="{% static 'images/mxexam-logo.svg' %}">
     <link rel="stylesheet" href="{% static 'mirunex/mirunex.css' %}">
     <link rel="stylesheet" href="{% static 'mirunex/themes/mxexam.css' %}">
-    <link rel="stylesheet" href="{% static 'css/login.css' %}">
     <link rel="stylesheet" href="{% static 'css/mxexam-design.css' %}">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}?v=20261210-compact-bg">
 </head>
 <body class="mx-body mx-login-page">
     <main class="mx-login-layout">
-        {% include 'includes/site_language_picker.html' %}
-        <section class="mx-login-card" aria-labelledby="login-title">
-            <header class="mx-login-card__header">
-                <img class="mx-login-card__logo" src="{% static 'images/mxexam-logo.svg' %}" alt="MxExam logo">
-                <h1 id="login-title">{{ login_title }}</h1>
-                <p>{{ login_subtitle }}</p>
-            </header>
-            <div class="mx-login-card__body">
-                {% if error %}
-                    <div class="mx-login-error" role="alert">{{ error }}</div>
-                {% endif %}
-                <form method="post">
-                    {% csrf_token %}
-                    <div class="mx-login-field">
-                        <label for="login-username">Username</label>
-                        <input id="login-username" type="text" name="username" placeholder="Enter your username" autocomplete="username" required autofocus>
-                    </div>
-                    <div class="mx-login-field">
-                        <label for="login-password">Password</label>
-                        <div class="mx-login-password">
-                            <input id="login-password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
-                            <button class="mx-login-show" type="button" data-password-toggle="login-password" aria-controls="login-password" aria-pressed="false">Show</button>
-                        </div>
-                    </div>
-                    <button class="mx-login-submit" type="submit">Sign in</button>
-                </form>
-            </div>
-        </section>
 
-        <section class="mx-login-features" aria-label="Exam formats">
-            <article class="mx-login-feature mx-login-feature--art">
-                <svg class="mx-login-art" viewBox="0 0 270 130" role="img" aria-label="Multiple choice checklist">
-                    <defs><linearGradient id="mx-login-gradient" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4aa5f1"/><stop offset="1" stop-color="#9a4bd8"/></linearGradient></defs>
-                    <rect x="18" y="10" width="72" height="105" rx="10" class="mx-login-art__stroke"/>
-                    <rect x="30" y="27" width="16" height="16" rx="3" class="mx-login-art__thin"/><path d="M56 31h24M56 39h24" class="mx-login-art__thin"/>
-                    <rect x="30" y="53" width="16" height="16" rx="3" class="mx-login-art__thin"/><path d="m33 61 5 5 10-12M56 58h24M56 66h24" class="mx-login-art__thin"/>
-                    <rect x="30" y="80" width="16" height="16" rx="3" class="mx-login-art__thin"/><path d="M56 85h24M56 93h24M119 20h16v16h-16zM122 27l5 5 12-14M151 22h91M151 31h84M119 61h16v16h-16zM151 63h91M151 72h72M119 101h16v16h-16zM122 108l5 5 12-14M151 103h91M151 112h74" class="mx-login-art__thin"/>
-                </svg>
-            </article>
-            <article class="mx-login-feature mx-login-feature--copy">
-                <h2>Test Exams</h2>
-                <p>Multiple-choice exams to check your knowledge.</p>
-            </article>
-            <article class="mx-login-feature mx-login-feature--wide">
-                <div><h2>Written Exams</h2><p>Submit essays and written answers for review.</p></div>
-                <svg class="mx-login-art" viewBox="0 0 160 130" role="img" aria-label="Written work review">
-                    <defs><linearGradient id="mx-login-gradient-written" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4aa5f1"/><stop offset="1" stop-color="#9a4bd8"/></linearGradient></defs>
-                    <path d="M30 10h67l22 22v82H30z" class="mx-login-art__stroke" style="stroke:url(#mx-login-gradient-written)"/>
-                    <path d="M96 11v23h23M45 49h55M45 61h55M45 73h37M45 91h22" class="mx-login-art__thin" style="stroke:url(#mx-login-gradient-written)"/>
-                    <circle cx="103" cy="83" r="23" class="mx-login-art__stroke" style="stroke:url(#mx-login-gradient-written)"/><path d="m120 100 17 17M94 84l7 7 13-16" class="mx-login-art__thin" style="stroke:url(#mx-login-gradient-written)"/>
-                </svg>
-            </article>
-            <article class="mx-login-feature mx-login-feature--coding">
-                <svg class="mx-login-art mx-login-art--coding" viewBox="0 0 310 150" role="img" aria-label="Coding editor">
-                    <defs><linearGradient id="mx-login-gradient-code" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4aa5f1"/><stop offset="1" stop-color="#9a4bd8"/></linearGradient></defs>
-                    <path d="m49 39-27 28 27 27M101 39l27 28-27 27M88 24 62 110" class="mx-login-art__stroke" style="stroke:url(#mx-login-gradient-code)"/>
-                    <rect x="148" y="15" width="145" height="120" rx="9" class="mx-login-art__stroke" style="stroke:url(#mx-login-gradient-code)"/><path d="M148 39h145" class="mx-login-art__thin" style="stroke:url(#mx-login-gradient-code)"/>
-                    <circle cx="163" cy="27" r="3" fill="#5594e3"/><circle cx="175" cy="27" r="3" fill="#7181de"/><circle cx="187" cy="27" r="3" fill="#9a64d2"/>
-                    <path d="m163 57 8 6-8 6M179 69h15M164 82h38M164 94h65M164 106h47M164 118h31M207 57h55M211 70h47" class="mx-login-art__thin" style="stroke:url(#mx-login-gradient-code)"/>
-                </svg>
-                <div><h2>Coding Exams</h2><p>Solve programming problems and build coding skills.</p></div>
-            </article>
-        </section>
+        <div class="mx-login-shell">
+            <section class="mx-login-welcome" aria-label="MxExam platform">
+                <div class="mx-login-welcome__glow mx-login-welcome__glow--top"></div>
+                <div class="mx-login-welcome__glow mx-login-welcome__glow--bottom"></div>
+                <div class="mx-login-brand" aria-label="MxExam">
+                    <img src="{% static 'images/mxexam-logo.svg' %}" alt="">
+                    <span>MxExam</span>
+                </div>
+                <div class="mx-login-intro">
+                    <p class="mx-login-eyebrow">YOUR LEARNING, IN FOCUS</p>
+                    <h2><span data-login-welcome-prefix>Welcome</span> <span data-login-welcome-accent>back!</span></h2>
+                    <p class="mx-login-intro__copy">Take tests, solve coding problems<br class="mx-login-desktop-break"> and achieve more.</p>
+                </div>
+                <div class="mx-login-benefits">
+                    <article class="mx-login-benefit">
+                        <span class="mx-login-benefit__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5h6M9 12l2 2 4-4M9 17h6"/></svg></span>
+                        <span><strong>Test Exams</strong><small>Multiple choice &amp; theoretical tests</small></span>
+                    </article>
+                    <article class="mx-login-benefit">
+                        <span class="mx-login-benefit__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
+                        <span><strong>Coding Exams</strong><small>Solve problems and build coding skills</small></span>
+                    </article>
+                    <article class="mx-login-benefit">
+                        <span class="mx-login-benefit__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V5M16 19v-9M22 19V3"/></svg></span>
+                        <span><strong>Track Your Progress</strong><small>Review your results and growth</small></span>
+                    </article>
+                </div>
+                <div class="mx-login-illustration" aria-hidden="true">
+                    <svg viewBox="0 0 390 230" fill="none">
+                        <ellipse cx="193" cy="193" rx="158" ry="13" fill="#07092A" fill-opacity=".38"/>
+                        <path d="M72 157 93 73a9 9 0 0 1 9-7h154a9 9 0 0 1 9 7l19 84H72Z" fill="url(#screen)" stroke="#8B5CF6" stroke-width="3"/>
+                        <path d="m65 158 224 0 28 20a7 7 0 0 1-5 12H47a7 7 0 0 1-5-12l23-20Z" fill="url(#base)" stroke="#7848F4" stroke-width="3"/>
+                        <path d="M150 164h53l10 12h-74l11-12Z" fill="#30217C" stroke="#8461FF" stroke-width="2"/>
+                        <path d="m151 102-17 17 17 17m39-34 17 17-17 17m-6-39-21 45" stroke="#A994FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <g transform="rotate(8 291 147)"><rect x="264" y="106" width="76" height="104" rx="10" fill="url(#note)" stroke="#9B79FF" stroke-width="2"/><path d="m276 132 5 5 9-10m8 7h29m-51 20 5 5 9-10m8 7h29m-51 20 5 5 9-10m8 7h19" stroke="#D9D0FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+                        <circle cx="317" cy="64" r="5" fill="#9B70FF"/><circle cx="48" cy="114" r="4" fill="#7038F3"/><circle cx="337" cy="94" r="3" fill="#6E42E6"/>
+                        <path d="M34 188c49-66 97-77 141-74 48 3 81 1 122-49" stroke="#673CEB" stroke-opacity=".72" stroke-width="2" stroke-dasharray="5 7"/>
+                        <defs><linearGradient id="screen" x1="83" y1="66" x2="263" y2="167" gradientUnits="userSpaceOnUse"><stop stop-color="#302280"/><stop offset="1" stop-color="#17164A"/></linearGradient><linearGradient id="base" x1="63" y1="161" x2="288" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#6740F0"/><stop offset="1" stop-color="#3521A6"/></linearGradient><linearGradient id="note" x1="264" y1="106" x2="340" y2="210" gradientUnits="userSpaceOnUse"><stop stop-color="#7452F5"/><stop offset="1" stop-color="#33228F"/></linearGradient></defs>
+                    </svg>
+                </div>
+            </section>
+            <section class="mx-login-panel" aria-labelledby="login-title">
+                {% include 'includes/site_language_picker.html' %}
+                <div class="mx-login-panel__inner">
+                    <header class="mx-login-card__header">
+                        <span class="mx-login-mobile-brand"><img src="{% static 'images/mxexam-logo.svg' %}" alt=""> MxExam</span>
+                        <p class="mx-login-eyebrow">WELCOME TO MXEXAM</p>
+                        <h1 id="login-title">MxExam<span>{{ login_role_heading }}</span></h1>
+                        <p class="mx-login-subtitle">{{ login_subtitle }}</p>
+                    </header>
+                    <div class="mx-login-card__body">
+                        {% if error %}<div class="mx-login-error" role="alert">{{ error }}</div>{% endif %}
+                        <form method="post">
+                            {% csrf_token %}
+                            <div class="mx-login-field">
+                                <label for="login-username">Username</label>
+                                <div class="mx-login-input-wrap">
+                                    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>
+                                    <input id="login-username" type="text" name="username" placeholder="Username" autocomplete="username" required autofocus>
+                                </div>
+                            </div>
+                            <div class="mx-login-field">
+                                <label for="login-password">Password</label>
+                                <div class="mx-login-input-wrap mx-login-password">
+                                    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>
+                                    <input id="login-password" type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+                                    <button class="mx-login-show" type="button" data-password-toggle="login-password" aria-controls="login-password" aria-pressed="false" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-password-label class="mx-visually-hidden">Show</span></button>
+                                </div>
+                            </div>
+                            <div class="mx-login-options">
+                                <label class="mx-login-remember" for="login-remember"><input id="login-remember" type="checkbox" name="remember_me" {% if remember_me %}checked{% endif %}><span class="mx-login-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 8 3.2 3.2L13 4.5"/></svg></span><span>Remember me</span></label>
+                                <a class="mx-login-help" href="#" aria-label="Get help">Get help?</a>
+                            </div>
+                            <button class="mx-login-submit" type="submit" data-login-submit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5m5 5H3"/></svg><span data-submit-label>Sign In</span></button>
+                        </form>
+                    </div>
+
+                    <footer class="mx-login-footer">Powered by <a href="https://mirunex.com" target="_blank" rel="noopener noreferrer">Mirunex</a></footer>
+                </div>
+            </section>
+        </div>
     </main>
     <script src="{% static 'mirunex/password-toggle.js' %}"></script>
+    <script src="{% static 'js/login.js' %}"></script>
 </body>
 </html>

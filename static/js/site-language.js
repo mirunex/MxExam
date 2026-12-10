@@ -3,14 +3,78 @@
 
   const dictionary = {
     'Site language': ['Saytın dili', 'Язык сайта'],
+    'Username': ['İstifadəçi adı', 'Имя пользователя'],
+    'Enter your username': ['İstifadəçi adınızı daxil edin', 'Введите имя пользователя'],
+    'Remember me': ['Məni xatırla', 'Запомнить меня'],
+    'Get help?': ['Kömək lazımdır?', 'Нужна помощь?'],
+    'Get help': ['Kömək', 'Помощь'],
+    'Sign In': ['Daxil ol', 'Войти'],
+    'Powered by': ['Təqdim edir', 'При поддержке'],
+    'Student Login': ['Tələbə girişi', 'Вход для ученика'],
+    'Teacher Login': ['Müəllim girişi', 'Вход для преподавателя'],
+    'Admin Login': ['Admin girişi', 'Вход администратора'],
+    'Super Admin Login': ['Superadmin girişi', 'Вход суперадминистратора'],
+    'Enter your account details to continue': ['Davam etmək üçün hesab məlumatlarınızı daxil edin', 'Введите данные аккаунта, чтобы продолжить'],
+    'Welcome': ['Xoş gəlmisiniz', 'Добро пожаловать'],
+    'back!': ['yenidən!', 'с возвращением!'],
+    'YOUR LEARNING, IN FOCUS': ['ÖYRƏNMƏYİNİZƏ FOKUSLANIN', 'ВАШЕ ОБУЧЕНИЕ — В ФОКУСЕ'],
+    'Take tests, solve coding problems': ['Testləri keçin, proqramlaşdırma tapşırıqlarını həll edin', 'Проходите тесты и решайте задачи по программированию'],
+    'and achieve more.': ['və daha çox nailiyyət əldə edin.', 'и достигайте большего.'],
+    'Multiple choice & theoretical tests': ['Test və nəzəri imtahanlar', 'Тесты и теоретические экзамены'],
+    'Solve problems and build coding skills': ['Tapşırıqları həll edin və proqramlaşdırma bacarıqlarınızı artırın', 'Решайте задачи и развивайте навыки программирования'],
+    'Track Your Progress': ['İrəliləyişinizi izləyin', 'Отслеживайте свой прогресс'],
+    'Review your results and growth': ['Nəticələrinizi və inkişafınızı izləyin', 'Следите за результатами и прогрессом'],
+    'WELCOME TO MXEXAM': ['MXEXAM-A XOŞ GƏLMİSİNİZ', 'ДОБРО ПОЖАЛОВАТЬ В MXEXAM'],
+    'Student Login': ['Tələbə girişi', 'Вход для ученика'],
+    'Teacher Login': ['Müəllim girişi', 'Вход для преподавателя'],
+    'Admin Login': ['Admin girişi', 'Вход администратора'],
+    'Super Admin Login': ['Superadmin girişi', 'Вход суперадминистратора'],
+    'Enter your account details to continue': ['Davam etmək üçün hesab məlumatlarınızı daxil edin', 'Введите данные аккаунта, чтобы продолжить'],
+    'Remember me': ['Məni xatırla', 'Запомнить меня'],
+    'Get help?': ['Kömək lazımdır?', 'Нужна помощь?'],
+    'Get help': ['Kömək', 'Помощь'],
+    'Sign In': ['Daxil ol', 'Войти'],
+    'or': ['və ya', 'или'],
+    'Powered by': ['Təqdim edir', 'При поддержке'],
+    'Show password': ['Şifrəni göstər', 'Показать пароль'],
+    'Hide password': ['Şifrəni gizlət', 'Скрыть пароль'],
+    'MxExam platform': ['MxExam platforması', 'Платформа MxExam'],
+    'The username, password, or account type is incorrect.': ['İstifadəçi adı, şifrə və ya hesab növü yanlışdır.', 'Неверное имя пользователя, пароль или тип аккаунта.'],
+    'MxExam — Student Login': ['MxExam — Tələbə girişi', 'MxExam — Вход для ученика'],
+    'MxExam — Teacher Login': ['MxExam — Müəllim girişi', 'MxExam — Вход для преподавателя'],
+    'MxExam — Admin Login': ['MxExam — Admin girişi', 'MxExam — Вход администратора'],
+    'MxExam — Super Admin Login': ['MxExam — Superadmin girişi', 'MxExam — Вход суперадминистратора'],
     'Exams': ['İmtahanlar', 'Экзамены'], 'New exam': ['Yeni imtahan', 'Новый экзамен'],
+    'MENU': ['MENYU', 'МЕНЮ'],
+    'Results': ['Nəticələr', 'Результаты'],
+    'Profile': ['Profil', 'Профиль'],
+    'Need a help?': ['Kömək lazımdır?', 'Нужна помощь?'],
+    'Coming soon': ['Tezliklə', 'Скоро'],
+    'STUDENT WORKSPACE': ['TƏLƏBƏ PANELİ', 'КАБИНЕТ УЧЕНИКА'],
+    'YOUR LEARNING SPACE': ['SİZİN TƏDRİS MƏKANINIZ', 'ВАШЕ ПРОСТРАНСТВО ОБУЧЕНИЯ'],
+    'Welcome back,': ['Yenidən xoş gəldin,', 'С возвращением,'],
+    'Pick up where you left off and keep moving forward.': ['Qaldığınız yerdən davam edin və irəliləyin.', 'Продолжайте с того места, где остановились.'],
+    'Completed exams': ['Tamamlanmış imtahanlar', 'Завершённые экзамены'],
+    'KEEP LEARNING': ['ÖYRƏNMƏYƏ DAVAM EDİN', 'ПРОДОЛЖАЙТЕ УЧИТЬСЯ'],
+    'Exam list': ['İmtahan siyahısı', 'Список экзаменов'],
+    'YOUR PERFORMANCE': ['NƏTİCƏLƏRİNİZ', 'ВАШИ РЕЗУЛЬТАТЫ'],
+    'ACCOUNT DETAILS': ['HESAB MƏLUMATLARI', 'ДАННЫЕ АККАУНТА'],
+    'No results yet': ['Hələ nəticə yoxdur', 'Результатов пока нет'],
+    'Completed exam results will appear here.': ['Tamamladığınız imtahanların nəticələri burada görünəcək.', 'Результаты завершённых экзаменов появятся здесь.'],
+    'Student account': ['Tələbə hesabı', 'Аккаунт ученика'],
+    'First name': ['Ad', 'Имя'],
+    'Last name': ['Soyad', 'Фамилия'],
+    'Email': ['E-poçt', 'Эл. почта'],
+    'Available': ['mövcud', 'доступно'],
+    'No description provided.': ['Təsvir əlavə edilməyib.', 'Описание не добавлено.'],
+    'There are no active exams right now.': ['Hazırda aktiv imtahan yoxdur.', 'Сейчас нет активных экзаменов.'],
+    'Exam ended': ['İmtahan başa çatıb', 'Экзамен завершён'],
     'Groups': ['Qruplar', 'Группы'], 'Live monitoring': ['Canlı izləmə', 'Мониторинг'],
     'Log out': ['Çıxış', 'Выйти'], 'Teacher': ['Müəllim', 'Преподаватель'],
     'Student': ['Tələbə', 'Студент'], 'Admin': ['Administrator', 'Администратор'],
     'Dashboard': ['İdarə paneli', 'Панель управления'], 'Welcome': ['Xoş gəlmisiniz', 'Добро пожаловать'],
     'Welcome,': ['Xoş gəlmisiniz,', 'Добро пожаловать,'], 'Sign in': ['Daxil ol', 'Войти'],
-    'Username': ['İstifadəçi adı', 'Имя пользователя'], 'Password': ['Şifrə', 'Пароль'],
-    'Enter your username': ['İstifadəçi adınızı daxil edin', 'Введите имя пользователя'],
+    'Password': ['Şifrə', 'Пароль'],
     'Show': ['Göstər', 'Показать'], 'Hide': ['Gizlət', 'Скрыть'],
     'Test Exams': ['Test imtahanları', 'Тестовые экзамены'], 'Written Exams': ['Yazılı imtahanlar', 'Письменные экзамены'],
     'Coding Exams': ['Proqramlaşdırma imtahanları', 'Экзамены по программированию'],
@@ -128,6 +192,7 @@
 
   const selectors = Array.from(document.querySelectorAll('.mx-site-language'));
   if (!selectors.length) return;
+  const originalDocumentTitle = document.title;
   let currentLanguage = localStorage.getItem('mxexam-site-language') || 'az';
   if (!['az', 'en', 'ru'].includes(currentLanguage)) currentLanguage = 'az';
 
@@ -141,6 +206,13 @@
     const original = rememberOriginal(node);
     const key = original.trim().replace(/\s+/g, ' ');
     let translated;
+    const studentWelcome = key.match(/^Welcome back, (.+)!$/);
+    const availableCount = key.match(/^(\d+) available$/);
+    const examStart = key.match(/^Start: (.*)$/);
+    const examEnd = key.match(/^End: (.*)$/);
+    const warningLimit = key.match(/^⚠️ Maximum warnings: (\d+)$/);
+    const problemResets = key.match(/^↻ Problem-list resets: (\d+)$/);
+    const resultScore = key.match(/^Result: (.+)$/);
     const publicTests = key.match(/^Public test cases passed: (\d+) \/ (\d+)( ✓)?$/);
     const hiddenTest = key.match(/^Hidden test (\d+)$/);
     const testCase = key.match(/^Test case (\d+)$/);
@@ -148,7 +220,22 @@
     const submissionTitle = key.match(/^Task (\d+): (.*) — this submission passed (\d+) \/ (\d+) hidden tests$/);
     const hiddenPassed = key.match(/^All hidden tests passed \((\d+) \/ (\d+)\)\. Full task score\.(.*)$/);
     const hiddenProgress = key.match(/^Passed (\d+) \/ (\d+) hidden tests\.(.*)$/);
-    if (currentLanguage === 'en' && (publicTests || hiddenTest || testCase || warning || submissionTitle || hiddenPassed || hiddenProgress)) translated = key;
+    if (currentLanguage === 'az' && availableCount) translated = `${availableCount[1]} mövcud`;
+    else if (currentLanguage === 'ru' && availableCount) translated = `${availableCount[1]} доступно`;
+    else if (currentLanguage === 'az' && examStart) translated = `Başlanğıc: ${examStart[1]}`;
+    else if (currentLanguage === 'ru' && examStart) translated = `Начало: ${examStart[1]}`;
+    else if (currentLanguage === 'az' && examEnd) translated = `Bitmə: ${examEnd[1]}`;
+    else if (currentLanguage === 'ru' && examEnd) translated = `Окончание: ${examEnd[1]}`;
+    else if (currentLanguage === 'az' && warningLimit) translated = `Xəbərdarlıq limiti: ${warningLimit[1]}`;
+    else if (currentLanguage === 'ru' && warningLimit) translated = `Лимит предупреждений: ${warningLimit[1]}`;
+    else if (currentLanguage === 'az' && problemResets) translated = `Sıfırlama limiti: ${problemResets[1]}`;
+    else if (currentLanguage === 'ru' && problemResets) translated = `Лимит сбросов: ${problemResets[1]}`;
+    else if (currentLanguage === 'az' && resultScore) translated = `Nəticə: ${resultScore[1]}`;
+    else if (currentLanguage === 'ru' && resultScore) translated = `Результат: ${resultScore[1]}`;
+    else if (studentWelcome && currentLanguage === 'az') translated = `Yenidən xoş gəldin, ${studentWelcome[1]}!`;
+    else if (studentWelcome && currentLanguage === 'ru') translated = `С возвращением, ${studentWelcome[1]}!`;
+    else if (studentWelcome) translated = key;
+    else if (currentLanguage === 'en' && (publicTests || hiddenTest || testCase || warning || submissionTitle || hiddenPassed || hiddenProgress)) translated = key;
     else if (currentLanguage === 'az' && publicTests) translated = `Açıq testlər: ${publicTests[1]} / ${publicTests[2]} keçdi${publicTests[3] || ''}`;
     else if (currentLanguage === 'ru' && publicTests) translated = `Открытые тесты пройдены: ${publicTests[1]} / ${publicTests[2]}${publicTests[3] || ''}`;
     else if (currentLanguage === 'az' && hiddenTest) translated = `Gizli test ${hiddenTest[1]}`;
@@ -203,6 +290,18 @@
     }
   }
 
+  function translateLoginGreeting(language) {
+    const prefix = document.querySelector('[data-login-welcome-prefix]');
+    const accent = document.querySelector('[data-login-welcome-accent]');
+    if (!prefix || !accent) return;
+    const greeting = {
+      en: ['Welcome', 'back!'],
+      az: ['Yenidən', 'xoş gəlmisiniz!'],
+      ru: ['С возвращением', '!']
+    }[language] || ['Welcome', 'back!'];
+    prefix.textContent = greeting[0];
+    accent.textContent = greeting[1];
+  }
   function setLanguage(language) {
     currentLanguage = language;
     localStorage.setItem('mxexam-site-language', language);
@@ -213,6 +312,9 @@
     }));
     document.documentElement.lang = language;
     translateTree(document.body);
+    translateLoginGreeting(language);
+    const titleTranslation = dictionary[originalDocumentTitle];
+    document.title = language === 'en' ? originalDocumentTitle : (titleTranslation ? titleTranslation[language === 'az' ? 0 : 1] : originalDocumentTitle);
     document.dispatchEvent(new CustomEvent('mxexam:language-change', { detail: { language } }));
   }
 
